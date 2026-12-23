@@ -35,7 +35,7 @@ ID-ovi i redoslijed izbora su dio formata sesije. Nakon prvog izdanja se ne mije
 | `lfoN_division` | Division | 8 taktova–1/64, D i T | 1/4 | da |
 | `lfo2_link` | LFO 2 Link | uklj./isklj. | isklj. | da |
 | `modN_source`, `modN_scale` | izvor, skaliranje | Off, LFO 1, LFO 2 | Off (veza 1: LFO 1) | ne |
-| `modN_dest` | odredište | 18 odredišta | None (veza 1: Cutoff) | ne |
+| `modN_dest` | odredište | 23 odredišta | None (veza 1: Cutoff) | ne |
 | `modN_amount` | Amount | ±100 % | 0 % | da |
 
 ## Dodato u 0.5.0: sekvencer
@@ -70,6 +70,20 @@ Trake: `cutoff`, `resonance`, `drive`, `response`, `morph`, `mod_depth`, `feedba
 | `sat_tone` | Tone | ±100 % | 0 % |
 | `sat_output` | Output | ±24 dB | 0 dB |
 | `output_limiter` | Limiter | uklj./isklj. | uklj. |
+
+## Dodato u 0.7.0: spektralni procesor
+
+| ID | Naziv | Opseg | Početno | Automatizacija |
+| --- | --- | --- | --- | --- |
+| `spec_on` | On | uklj./isklj. | isklj. | ne, mijenja latenciju |
+| `spec_size` | Resolution | Fast 21 ms, Normal 43 ms, Fine 85 ms | Normal | ne, mijenja latenciju |
+| `spec_source` | Input | After filter, Parallel | After filter | da |
+| `spec_freeze` | Freeze | uklj./isklj. | isklj. | da |
+| `spec_position` | Position | 40 Hz–16 kHz | 1 kHz | da |
+| `spec_focus`, `spec_resonance` | Focus, Resonance | 0–100 % | 0 % | da |
+| `spec_shift` | Shift | ±2000 Hz | 0 Hz | da |
+| `spec_deform` | Deform | ±100 % (oktava) | 0 % | da |
+| `spec_mix` | Mix | 0–100 % | 100 % | da |
 
 Podjele za taktove podrazumijevaju 4/4. Izvori i odredišta nisu automatizabilni, pa se liste mogu širiti bez uticaja na stare projekte.
 

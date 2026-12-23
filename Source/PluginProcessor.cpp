@@ -8,13 +8,13 @@ FilterArchitectProcessor::FilterArchitectProcessor()
       reader (state)
 {
     engine.setSequences (&sequences[0], &sequences[1]);
-    state.addParameterListener (fa::params::id::quality, this);
+    for (auto* p : { fa::params::id::quality, fa::params::id::specOn, fa::params::id::specSize }) state.addParameterListener (p, this);
     state.addParameterListener (fa::params::id::seqReset, this);
 }
 
 FilterArchitectProcessor::~FilterArchitectProcessor()
 {
-    state.removeParameterListener (fa::params::id::quality, this);
+    for (auto* p : { fa::params::id::quality, fa::params::id::specOn, fa::params::id::specSize }) state.removeParameterListener (p, this);
     state.removeParameterListener (fa::params::id::seqReset, this);
 }
 
@@ -56,16 +56,16 @@ void FilterArchitectProcessor::readTransport() noexcept
         }
 }
 
-// Kvalitet nije automatizabilan, pa ne dolazi iz audio niti. Reset moze doci, i zato samo uvecava brojac.
+// Parametri koji mijenjaju latenciju nisu automatizabilni, pa ne dolaze iz audio niti. Reset moze doci, i zato samo uvecava brojac.
 void FilterArchitectProcessor::parameterChanged (const juce::String& parameterID, float newValue)
 {
-    if (parameterID == fa::params::id::quality) updateLatency();
+    if (parameterID != fa::params::id::seqReset) updateLatency();
     else if (newValue > 0.5f) restartRequests.fetch_add (1, std::memory_order_relaxed);
 }
 
 void FilterArchitectProcessor::updateLatency()
 {
-    setLatencySamples (engine.latencySamples (reader.read().oversamplingStages));
+    setLatencySamples (engine.latencySamples (reader.read()));
 }
 
 void FilterArchitectProcessor::getStateInformation (juce::MemoryBlock& dest)

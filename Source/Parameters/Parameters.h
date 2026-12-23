@@ -17,6 +17,9 @@ inline constexpr auto modelA = "filter_model_a", modelB = "filter_model_b", blen
     fbDrive = "fb_drive", fbMix = "fb_mix", fbStereo = "fb_stereo",
     satType = "sat_type", satDrive = "sat_drive", satCharacter = "sat_character", satTone = "sat_tone",
     satMix = "sat_mix", satOutput = "sat_output", limiter = "output_limiter",
+    specOn = "spec_on", specSize = "spec_size", specSource = "spec_source", specFreeze = "spec_freeze",
+    specPosition = "spec_position", specFocus = "spec_focus", specResonance = "spec_resonance",
+    specShift = "spec_shift", specDeform = "spec_deform", specMix = "spec_mix",
     mix = "mix", quality = "quality", bypass = "bypass";
 
 // "lfo1_rate" ... "lfo2_unipolar"; "mod1_source" ... "mod8_scale"
@@ -51,6 +54,7 @@ private:
     struct Fb { std::atomic<float>*mode,*amount,*frequency,*tone,*drive,*mix,*stereo; } fb;
     struct Sat { std::atomic<float>*type,*drive,*character,*tone,*mix,*output; } st;
     std::atomic<float>* limiter;
+    struct Spec { std::atomic<float>*on,*size,*source,*freeze,*position,*focus,*resonance,*shift,*deform,*mix; } sp;
     std::atomic<float> *laneOn[fa::dsp::kNumSeqLanes], *laneAmount[fa::dsp::kNumSeqLanes];
     struct Slot { std::atomic<float>*source,*dest,*amount,*scale; } slots[fa::dsp::kNumModSlots];
 };

@@ -32,6 +32,7 @@ public:
     void setStateInformation (const void*, int) override;
 
     const fa::dsp::EngineTelemetry& telemetry() const noexcept { return engine.telemetry(); }
+    const fa::dsp::SpectrumTelemetry& spectrum() const noexcept { return engine.spectrum(); }
 
     juce::AudioProcessorValueTreeState state;
     fa::dsp::SequenceStore sequences[2];      // obrasci A i B
@@ -46,6 +47,6 @@ private:
     fa::dsp::Transport transport;
     std::atomic<int> restartRequests { 0 };
     int restartsDone = 0;                     // samo audio nit
-    static constexpr int kStateVersion = 4;
+    static constexpr int kStateVersion = 5;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FilterArchitectProcessor)
 };

@@ -39,6 +39,11 @@ Mix se računa unutar oversamplinga, pa suhi i filtrirani signal imaju istu fazu
 - **Feedback ne može pobjeći.** tanh u petlji ograničava povratni signal na ±1.1, pa količina preko praga daje stabilnu samooscilaciju. U petlji je i DC blok.
 - **Petlja je podešena.** Kašnjenje se koriguje za fazu filtera u petlji. Izmjereno odstupanje je najviše 8 centi od 55 Hz do 3 kHz, u režimu iza filtera.
 - **Petlja nikad ne prolazi kroz FFT**, jer bi se latencija čula kao eho.
+- **Spektralni procesor** koristi STFT, sqrt-Hann prozor i preklapanje 75 %. Latencija je jedan prozor plus dva prolaza kroz oversampling. Kad je isključen, ne računa FFT, ne dodaje latenciju i ne mijenja nijedan bit zvuka.
+- **Lanac sa uključenim FFT-om:** filter i feedback → FFT → saturacija → mix. Saturacija je zato iza spektralnih promjena. Izuzetak je feedback oko filtera, gdje saturacija ostaje u petlji.
+- **Shift** rotira analitički signal, pa je tačan i između binova. Komponente koje bi prešle 0 Hz ili Nyquist se uklanjaju.
+- **Deform** pomjera obvojnicu, a ne tonove. **Resonance** ističe umnoške frekvencije Position.
+- **Freeze** čuva jačine i brzine faza, uz malo slučajno lutanje da zvuk ne postane kratka petlja.
 - **Limiter** ima trenutni napad i nema latenciju. Ispod 0 dBFS ne mijenja signal ni za jedan bit. Štiti od naglih vrhova, ali nije zamjena za mastering limiter.
 
 Konstante u `voicingFor` su zvučni izbor. Nisu izmjerene na hardveru.

@@ -83,9 +83,11 @@ void FilterArchitectEditor::showPage (Page wanted)
     modulationPage.setVisible (page == Page::Modulation);
     sequencerPage.setVisible (page == Page::Sequencer);
     drivePage.setVisible (page == Page::Drive);
+    spectralPage.setVisible (page == Page::Spectral);
     modulationTab.setToggleState (page == Page::Modulation, dontSendNotification);
     sequencerTab.setToggleState (page == Page::Sequencer, dontSendNotification);
     driveTab.setToggleState (page == Page::Drive, dontSendNotification);
+    spectralTab.setToggleState (page == Page::Spectral, dontSendNotification);
     repaint();
 }
 

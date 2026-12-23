@@ -4,6 +4,7 @@
 #include "UI/LfoDisplay.h"
 #include "UI/ResponseDisplay.h"
 #include "UI/SequencerView.h"
+#include "UI/SpectrumDisplay.h"
 #include "UI/TransferDisplay.h"
 
 class FilterArchitectEditor final : public juce::AudioProcessorEditor, private juce::Timer
@@ -14,10 +15,10 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void refresh() { timerCallback(); }
-    void openPage (int index) { showPage ((Page) juce::jlimit (0, 2, index)); }
+    void openPage (int index) { showPage ((Page) juce::jlimit (0, 3, index)); }
 
 private:
-    enum class Page { Modulation, Sequencer, Drive };
+    enum class Page { Modulation, Sequencer, Drive, Spectral };
     using State = juce::AudioProcessorValueTreeState;
     static constexpr int kW = 1150, kH = 820;
 
@@ -62,6 +63,8 @@ private:
     void showPage (Page);
     void buildDrivePage();
     void layoutDrivePage();
+    void buildSpectralPage();
+    void layoutSpectralPage();
     void selectLane (int lane);
     void selectPattern (int index);
     void changePattern (bool mutate);
@@ -72,7 +75,7 @@ private:
     FilterArchitectProcessor& proc;
     fa::ui::HardwareLookAndFeel lnf;
     juce::Component content;      // logicka velicina 1150 x 820, skalira se sa prozorom
-    juce::Component modulationPage, sequencerPage, drivePage;
+    juce::Component modulationPage, sequencerPage, drivePage, spectralPage;
     juce::Component* host = &content;                  // gdje add* funkcije stavljaju kontrole
     fa::ui::ResponseDisplay display;
     Knob cutoff, resonance, drive, response, blend, offsetB, responseB, input, output, mix;
@@ -80,7 +83,8 @@ private:
     LfoPanel lfos[2];
     Toggle lfo2Link, bypass;
     MatrixRow rows[fa::dsp::kNumModSlots];
-    juce::TextButton modulationTab { "Modulation" }, sequencerTab { "Sequencer" }, driveTab { "Feedback & Drive" };
+    juce::TextButton modulationTab { "Modulation" }, sequencerTab { "Sequencer" }, driveTab { "Feedback & Drive" },
+                     spectralTab { "Spectral" };
 
     // Stranica sekvencera
     fa::ui::SequencerView steps;
@@ -100,6 +104,13 @@ private:
     fa::ui::TransferDisplay transfer;
     Toggle limiter;
     juce::Label limiterNote;
+
+    // Stranica spektralnog procesora
+    fa::ui::SpectrumDisplay spectrum;
+    Toggle specOn, specFreeze;
+    Choice specSize, specSource;
+    Knob specPosition, specFocus, specResonance, specShift, specDeform, specMix;
+    juce::Label specNote;
 
     juce::Label slopeNote;
     juce::TooltipWindow tooltips { this, 600 };

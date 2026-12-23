@@ -59,5 +59,6 @@ int main()
     p.setPlayHead (nullptr); p.processBlock (b, m); check (true, "radi bez transporta");
 
     const int l4 = p.getLatencySamples(); set (p, id::quality, 0); check (l4 == 5 && p.getLatencySamples() == 4, "latencija prati oversampling");
+    set (p, id::quality, 1); set (p, id::specOn, 1); check (p.getLatencySamples() == 2048 + 10, "latencija prati spektralni modul"); set (p, id::specSize, 2); check (p.getLatencySamples() == 4096 + 10, "latencija prati rezoluciju"); set (p, id::specOn, 0); check (p.getLatencySamples() == 5, "iskljucen modul ne dodaje latenciju");
     std::cout << failures << " neuspjelih" << std::endl; return failures ? 1 : 0;
 }

@@ -38,15 +38,16 @@ FilterArchitectEditor::FilterArchitectEditor (FilterArchitectProcessor& p) : Aud
     addKnob (mix, id::mix, "Mix", "Dry and filtered balance");
     resonance.slider.setColour (Slider::rotarySliderFillColourId, col::terracotta);
 
-    for (auto* pg : { &modulationPage, &sequencerPage, &drivePage })
+    for (auto* pg : { &modulationPage, &sequencerPage, &drivePage, &spectralPage })
     {
         content.addChildComponent (pg);
         pg->setInterceptsMouseClicks (false, true);
     }
-    for (auto* tab : { &modulationTab, &sequencerTab, &driveTab }) content.addAndMakeVisible (tab);
+    for (auto* tab : { &modulationTab, &sequencerTab, &driveTab, &spectralTab }) content.addAndMakeVisible (tab);
     modulationTab.onClick = [this] { showPage (Page::Modulation); };
     sequencerTab.onClick  = [this] { showPage (Page::Sequencer); };
     driveTab.onClick      = [this] { showPage (Page::Drive); };
+    spectralTab.onClick   = [this] { showPage (Page::Spectral); };
 
     host = &modulationPage;
     for (int i = 0; i < 2; ++i)
@@ -82,6 +83,7 @@ FilterArchitectEditor::FilterArchitectEditor (FilterArchitectProcessor& p) : Aud
 
     buildSequencerPage();
     buildDrivePage();
+    buildSpectralPage();
     host = &content;
 
     slopeNote.setFont (FontOptions (13.0f));
@@ -162,7 +164,7 @@ void FilterArchitectEditor::showModulation (Knob& k, ModDest d, const fa::dsp::E
     }
     const float m = proc.telemetry().dest[(int) d].load (std::memory_order_relaxed);
     const float base = k.param->convertFrom0to1 (k.param->getValue());
-    const bool octaves = d == ModDest::Cutoff || d == ModDest::Lfo1Rate || d == ModDest::Lfo2Rate || d == ModDest::FbFrequency;
+    const bool octaves = d == ModDest::Cutoff || d == ModDest::Lfo1Rate || d == ModDest::Lfo2Rate || d == ModDest::FbFrequency || d == ModDest::SpecPosition;
     const auto range = k.param->getNormalisableRange();
     const float v = jlimit (range.start, range.end, octaves ? base * std::exp2 (m) : base + m);
     const float n = k.param->convertTo0to1 (v);
@@ -193,6 +195,17 @@ void FilterArchitectEditor::timerCallback()
     showModulation (seqAmount, ModDest::SeqAmount, p);
     showModulation (fbAmount, ModDest::FbAmount, p);   showModulation (fbFrequency, ModDest::FbFrequency, p);
     showModulation (satDrive, ModDest::SatDrive, p);   showModulation (satCharacter, ModDest::SatCharacter, p);
+
+    showModulation (specPosition, ModDest::SpecPosition, p);   showModulation (specShift, ModDest::SpecShift, p);
+    showModulation (specDeform, ModDest::SpecDeform, p);       showModulation (specResonance, ModDest::SpecResonance, p);
+    showModulation (specMix, ModDest::SpecMix, p);
+    if (page == Page::Spectral)
+    {
+        spectrum.update (proc.spectrum(), p.spectral.on, p.spectral.on && p.spectral.freeze,
+                         (float) p.spectral.positionHz * std::exp2 (t.dest[(int) ModDest::SpecPosition].load (std::memory_order_relaxed)));
+        const double rate = proc.getSampleRate() > 0 ? proc.getSampleRate() : 48000.0;
+        specNote.setText (p.spectral.on ? "Total latency: " + String (1000.0 * proc.getLatencySamples() / rate, 1) + " ms" : String(), dontSendNotification);
+    }
 
     const bool after = p.feedback.mode == fa::dsp::FeedbackMode::AfterFilter;
     fbMix.slider.setEnabled (after); fbMix.slider.setAlpha (after ? 1.0f : 0.4f);
@@ -247,6 +260,14 @@ void FilterArchitectEditor::paint (Graphics& g)
     g.setFont (FontOptions (24.0f, Font::bold));
     g.drawText ("Filter Architect", 22, 14, 400, 34, Justification::centredLeft);
     if (page == Page::Sequencer) { panel (kSequencer); return; }
+    if (page == Page::Spectral)
+    {
+        panel (kSequencer);
+        g.setColour (col::text);
+        g.setFont (FontOptions (16.0f, Font::bold));
+        g.drawText ("Spectral", 34, 492, 80, 22, Justification::centredLeft);
+        return;
+    }
     if (page == Page::Drive)
     {
         panel (kFeedback); panel (kSaturation);
@@ -283,12 +304,14 @@ void FilterArchitectEditor::resized()
 {
     content.setTransform (AffineTransform::scale ((float) getWidth() / kW));
     content.setBounds (0, 0, kW, kH);
-    for (auto* pg : { &modulationPage, &sequencerPage, &drivePage }) pg->setBounds (0, 0, kW, kH);
+    for (auto* pg : { &modulationPage, &sequencerPage, &drivePage, &spectralPage }) pg->setBounds (0, 0, kW, kH);
     modulationTab.setBounds (20, 444, 120, 30);
     sequencerTab.setBounds (146, 444, 120, 30);
     driveTab.setBounds (272, 444, 150, 30);
+    spectralTab.setBounds (428, 444, 120, 30);
     layoutSequencerPage();
     layoutDrivePage();
+    layoutSpectralPage();
     limiter.button.setBounds (940, 18, 90, 26);
     limiterNote.setBounds (860, 18, 76, 26);
     bypass.button.setBounds (1040, 18, 96, 26);

@@ -8,6 +8,7 @@
 #include "SafetyLimiter.h"
 #include "SaturationEngine.h"
 #include "Sequencer.h"
+#include "SpectralProcessor.h"
 #include <atomic>
 #include <initializer_list>
 
@@ -37,6 +38,7 @@ struct EngineParams
     SequencerParams seq;
     FeedbackParams feedback;
     SaturationParams saturation;
+    SpectralParams spectral;
     bool limiter = true;
 };
 
@@ -54,40 +56,49 @@ public:
     void prepare (double sampleRate, const EngineParams& initial)
     {
         sr = sampleRate;
-        for (int i = 1; i <= 3; ++i) latency[i] = (int) std::lround (Oversampler::latencyFor (i));
+        for (int i = 1; i <= 3; ++i) latency[i] = Oversampler::latencyFor (i);
         for (auto* s : { &cutoff, &res, &drive, &resp, &blend, &offsetB, &respB, &routing, &fbAmount, &fbFreq, &fbTone, &fbDrive, &fbMix, &fbStereo,
-                        &satDrive, &satCharacter, &satTone, &satMix, &satOutput, &in, &out, &mix, &byp }) s->prepare (sr, 8.0);
+                        &satDrive, &satCharacter, &satTone, &satMix, &satOutput, &specMix, &in, &out, &mix, &byp }) s->prepare (sr, 8.0);
         fadeInc = 1.0 / (0.020 * sr);
         levelRelease = 1.0 - std::exp (-1.0 / (0.030 * sr));
         p = initial;
         setTargets();
         for (auto* s : { &cutoff, &res, &drive, &resp, &blend, &offsetB, &respB, &routing, &fbAmount, &fbFreq, &fbTone, &fbDrive, &fbMix, &fbStereo,
-                        &satDrive, &satCharacter, &satTone, &satMix, &satOutput, &in, &out, &mix, &byp }) s->snapToTarget();
+                        &satDrive, &satCharacter, &satTone, &satMix, &satOutput, &specMix, &in, &out, &mix, &byp }) s->snapToTarget();
         for (int slot = 0; slot < 2; ++slot) slots[slot].init (slot == 0 ? p.modelA : p.modelB);
         modulation.prepare (sr, p.mod);
         sequencer.prepare (sr, p.seq);
         limiter.prepare (sr);
         for (auto& l : loops) l.prepare (sr * Oversampler::kMaxFactor);
+        spectral.prepare (sr);
+        for (auto* set : { &bypassDelay, &filterDelay, &inputDelay })
+            for (auto& d : *set) d.prepare (SpectralProcessor::kMaxSize + 32);
         reset();
     }
 
     void reset() noexcept
     {
-        for (auto& o : os) { o.setStages (p.oversamplingStages); o.reset(); }
         for (auto& s : slots) s.reset();
-        for (auto& d : dc) d = {};
         for (auto& l : loops) l.reset();
         for (auto& s : saturators) s.reset();
         limiter.reset();
         satType = p.saturation.type; fbMode = p.feedback.mode;
         toneValid = false;
-        for (auto& c : dry) for (auto& x : c) x = 0.0;
+        for (auto& d : bypassDelay) d.reset();
         slope = p.slope; stages = p.oversamplingStages; duck = 1.0;
+        resetSpectralPath();
+        if (specOn) duck = 0.0; else silence = 0;
         slotBActive = false; previousValid = false; levelLog2 = 0.0;
         updateDc();
     }
 
-    int latencySamples (int oversamplingStages) const noexcept { return latency[std::clamp (oversamplingStages, 1, 3)]; }
+    int latencySamples (const EngineParams& e) const noexcept
+    {
+        const double one = latency[std::clamp (e.oversamplingStages, 1, 3)];
+        // Spektralni put prolazi kroz oversampling dva puta: prije i poslije FFT-a.
+        return e.spectral.on ? (int) std::lround (2.0 * one) + SpectralProcessor::sizeFor (e.spectral.size, sr) : (int) std::lround (one);
+    }
+    const SpectrumTelemetry& spectrum() const noexcept { return spectral.spectrum(); }
 
     void setParams (const EngineParams& np) noexcept { p = np; setTargets(); modulation.setParams (p.mod); sequencer.setParams (p.seq); }
     void setSequences (const SequenceStore* a, const SequenceStore* b) noexcept { sequencer.setStores (a, b); }
@@ -129,7 +140,8 @@ public:
             updateFeedbackAndSaturation (osr);
             const bool around = fbMode == FeedbackMode::AroundFilter;
             const double fbLevel = around ? 1.0 : fbMix.current();
-            double processed[2] {}, thru[2] {};
+            double processed[2] {}, thru[2] {}, side[2] {};
+            const double sm = std::clamp (specMix.next() + modulation.sum (ModDest::SpecMix), 0.0, 1.0);
 
             // Brze promjene (audio-rate modulacija) interpoliraju se za svaki uzorak oversamplinga.
             const bool fast = now.differsFrom (previous);
@@ -164,14 +176,18 @@ public:
                         loops[c].write (y);               // pise se i kad je petlja iskljucena, da ne ostane star zvuk
                         wet += fbLevel * (y - wet);
                     }
-                    wet = saturators[c].process (sat, wet);
+                    if (around || ! specOn) wet = saturators[c].process (sat, wet);
                     if (around) loops[c].write (wet);
+                    if (specOn) { buf[i] = wet; continue; }        // ostatak lanca je iza FFT-a
                     wet = blockDc (c, wet);
                     buf[i] = x + m * (wet - x);
                 }
-                processed[c] = os[c].down (buf) * go;
-                thru[c] = delayDry (c, raw);
+                processed[c] = os[c].down (buf);
+                if (specOn) { inputOs[c].up (raw * gi, buf); side[c] = inputOs[c].down (buf); }
+                thru[c] = bypassDelay[c].process (raw, totalLatency);
             }
+            if (specOn) spectralPath (processed, side, numChannels, m, sm, around);
+            for (auto& y : processed) y *= go;
 
             const double safe = p.limiter ? limiter.gainFor (std::max (std::abs (processed[0]), std::abs (processed[1]))) : 1.0;
             for (int c = 0; c < numChannels; ++c)
@@ -181,7 +197,6 @@ public:
             }
             previous = now;
             for (auto& s : slots) s.advance (fadeInc);
-            dryPos = (dryPos + 1) & (kDrySize - 1);
         }
 
         for (int i = 0; i < 2; ++i)
@@ -256,6 +271,56 @@ private:
         levelLog2 = c.driveLog2 >= levelLog2 ? c.driveLog2 : levelLog2 + levelRelease * (c.driveLog2 - levelLog2);
         c.level = levelLog2;
         return c;
+    }
+
+    // Filter -> FFT -> saturacija -> mix. Suhi signal prolazi iste oversampling filtere i isto kasnjenje,
+    // pa Mix i Spectral Mix ne prave cesljasti filter.
+    void spectralPath (double* y, const double* input, int numChannels, double m, double sm, bool saturated) noexcept
+    {
+        if (spectral.frameDue())
+        {
+            specNow = p.spectral;
+            specNow.positionHz = std::clamp (p.spectral.positionHz * std::exp2 (modulation.sum (ModDest::SpecPosition)), 20.0, 20000.0);
+            specNow.shiftHz += modulation.sum (ModDest::SpecShift);
+            specNow.deform = std::clamp (p.spectral.deform + modulation.sum (ModDest::SpecDeform), -1.0, 1.0);
+            specNow.resonance = std::clamp (p.spectral.resonance + modulation.sum (ModDest::SpecResonance), 0.0, 1.0);
+        }
+        const double* const source = p.spectral.source == SpectralSource::Parallel ? input : y;
+        const double feed[2] { source[0], numChannels > 1 ? source[1] : source[0] };
+        double wet[2];
+        spectral.process (feed, wet, specNow);
+
+        const int n = spectral.latency(), factor = os[0].factor();
+        double a[Oversampler::kMaxFactor], b[Oversampler::kMaxFactor];
+        for (int c = 0; c < numChannels; ++c)
+        {
+            const double straight = filterDelay[c].process (y[c], n);
+            postOs[c].up (straight + sm * (wet[c] - straight), a);
+            postDryOs[c].up (inputDelay[c].process (input[c], n), b);
+            for (int i = 0; i < factor; ++i)
+            {
+                const double v = blockDc (c, saturated ? a[i] : saturators[c].process (sat, a[i]));
+                a[i] = b[i] + m * (v - b[i]);
+            }
+            y[c] = postOs[c].down (a);
+        }
+    }
+
+    void resetSpectralPath() noexcept
+    {
+        specOn = p.spectral.on; specSize = p.spectral.size;
+        for (auto* set : { &os, &inputOs, &postOs, &postDryOs })
+            for (auto& o : *set) { o.setStages (stages); o.reset(); }
+        for (auto& d : dc) d = {};
+        for (auto& s : saturators) s.reset();
+        totalLatency = latencySamples (p);
+        silence = 256;                       // dok se smiri prelazni odziv praznih oversampling filtera
+        if (! specOn) return;
+        spectral.setSize (specSize);
+        for (auto& d : filterDelay) d.reset();
+        for (auto& d : inputDelay) d.reset();
+        specNow = p.spectral;
+        silence = spectral.latency() + spectral.latency() / 4;      // tek tada je FFT put pun
     }
 
     // Jednom po uzorku osnovne frekvencije; kolicina i kasnjenje petlje se zatim interpoliraju.
@@ -375,6 +440,7 @@ private:
         satTone.setTarget (std::clamp (s.tone, -1.0, 1.0));
         satMix.setTarget (std::clamp (s.mix, 0.0, 1.0));
         satOutput.setTarget (std::clamp (s.outputDb, -24.0, 24.0));
+        specMix.setTarget (std::clamp (p.spectral.mix, 0.0, 1.0));
         in.setTarget (dbToGain (p.inputDb));
         out.setTarget (dbToGain (p.outputDb));
         mix.setTarget (std::clamp (p.mix, 0.0, 1.0));
@@ -385,7 +451,9 @@ private:
     void updateDiscreteChanges() noexcept
     {
         const bool pending = slope != p.slope || stages != p.oversamplingStages
-                          || satType != p.saturation.type || fbMode != p.feedback.mode;
+                          || satType != p.saturation.type || fbMode != p.feedback.mode
+                          || specOn != p.spectral.on || (specOn && specSize != p.spectral.size);
+        if (! pending && silence > 0) { --silence; return; }
         if (! pending) { duck = std::min (1.0, duck + 4.0 * fadeInc); return; }
         duck = std::max (0.0, duck - 4.0 * fadeInc);
         if (duck > 0.0) return;
@@ -396,19 +464,13 @@ private:
         if (stages != p.oversamplingStages)
         {
             stages = p.oversamplingStages;
-            for (auto& o : os) { o.setStages (stages); o.reset(); }
+            resetSpectralPath();
             for (auto& s : slots) s.reset();
             for (auto& s : saturators) s.reset();
             toneValid = false;        // petlja zavisi od nove frekvencije uzorkovanja
             updateDc();
         }
-    }
-
-    // Bypass kasni isto koliko i obrada, pa ukljucivanje ne pomjera fazu.
-    double delayDry (int c, double x) noexcept
-    {
-        dry[c][dryPos] = x;
-        return dry[c][(dryPos - latency[stages] + kDrySize) & (kDrySize - 1)];
+        else if (specOn != p.spectral.on || (specOn && specSize != p.spectral.size)) resetSpectralPath();
     }
 
     struct Dc { double x1 = 0, y1 = 0; };
@@ -425,9 +487,18 @@ private:
     double sr = 48000.0, fadeInc = 0.001, duck = 1.0, dcR = 0.9999;
     Slope slope = Slope::dB24;
     int stages = 2;
-    static constexpr int kDrySize = 64;
-    double dry[2][kDrySize] {};
-    int dryPos = 0, latency[4] {};
+    double latency[4] {};
+    int totalLatency = 5, silence = 0;
+
+    // Bypass kasni isto koliko i obrada, pa ukljucivanje ne pomjera fazu.
+    using DelayPair = AlignmentDelay[2];
+    using OversamplerPair = Oversampler[2];
+    DelayPair bypassDelay, filterDelay, inputDelay;
+    OversamplerPair inputOs, postOs, postDryOs;
+    SpectralProcessor spectral;
+    SpectralParams specNow;
+    SpectralSize specSize = SpectralSize::Normal;
+    bool specOn = false;
     bool slotBActive = false;
     static constexpr double kMinCutoffLog2 = 3.321928094887362, kMaxCutoffLog2 = 14.425215903299383;   // 10 Hz, 22 kHz
     Controls previous;
@@ -450,10 +521,10 @@ private:
     SaturationType satType = SaturationType::Off;
     double lastSat[4] { -1.0, 0.0, 0.0, 0.0 };
     SafetyLimiter limiter;
-    Smoother fbAmount, fbFreq, fbTone, fbDrive, fbMix, fbStereo, satDrive, satCharacter, satTone, satMix, satOutput;
+    Smoother fbAmount, fbFreq, fbTone, fbDrive, fbMix, fbStereo, satDrive, satCharacter, satTone, satMix, satOutput, specMix;
     Smoother cutoff, res, drive, resp, blend, offsetB, respB, routing, in, out, mix, byp;
     Slot slots[2];
-    Oversampler os[2];
+    OversamplerPair os;
     Dc dc[2];
 };
 }

@@ -32,7 +32,8 @@ const StringArray& destNames()
 {
     static const StringArray n { "None", "Cutoff", "Resonance", "Drive", "Response", "A/B Morph", "B Offset", "B Response",
                                  "Mix", "Output", "LFO 1 Rate", "LFO 2 Rate", "LFO 1 Depth", "LFO 2 Depth", "Seq Amount",
-                                 "Feedback", "Feedback Freq", "Saturation Drive", "Saturation Char" };
+                                 "Feedback", "Feedback Freq", "Saturation Drive", "Saturation Char",
+                                 "Spectral Position", "Spectral Shift", "Spectral Deform", "Spectral Reso", "Spectral Mix" };
     jassert (n.size() == fa::dsp::kNumModDests); return n;
 }
 
@@ -211,6 +212,25 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
     addFloat (id::satMix, "Saturation Mix", { 0.0f, 1.0f }, 1.0f, pct);
     addFloat (id::satOutput, "Saturation Output", { -24.0f, 24.0f }, 0.0f, db);
     l.add (std::make_unique<AudioParameterBool> (ParameterID { id::limiter, 4 }, "Output Limiter", true));
+
+    // Dodato u 0.7.0 (versionHint 5): spektralni procesor. Ukljucenje i rezolucija mijenjaju latenciju, pa nisu za automatizaciju.
+    const auto v5 = [] (const char* key) { return ParameterID { key, 5 }; };
+    const auto shiftText = AudioParameterFloatAttributes()
+        .withStringFromValueFunction ([] (float v, int) { return (v > 0 ? "+" : "") + String (v, std::abs (v) < 100 ? 1 : 0) + " Hz"; });
+    const NormalisableRange<float> positionRange (40.0f, 16000.0f,
+        [] (float a, float b, float t) { return a * std::pow (b / a, t); },
+        [] (float a, float b, float v) { return std::log (v / a) / std::log (b / a); },
+        [] (float a, float b, float v) { return jlimit (a, b, v); });
+    l.add (std::make_unique<AudioParameterBool> (v5 (id::specOn), "Spectral On", false, AudioParameterBoolAttributes().withAutomatable (false)));
+    l.add (std::make_unique<AudioParameterChoice> (v5 (id::specSize), "Spectral Resolution", StringArray { "Fast (21 ms)", "Normal (43 ms)", "Fine (85 ms)" }, 1, fixed));
+    l.add (std::make_unique<AudioParameterChoice> (v5 (id::specSource), "Spectral Input", StringArray { "After filter", "Parallel" }, 0));
+    l.add (std::make_unique<AudioParameterBool> (v5 (id::specFreeze), "Spectral Freeze", false));
+    l.add (std::make_unique<AudioParameterFloat> (v5 (id::specPosition), "Spectral Position", positionRange, 1000.0f, hz));
+    l.add (std::make_unique<AudioParameterFloat> (v5 (id::specFocus), "Spectral Focus", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (v5 (id::specResonance), "Spectral Resonance", NormalisableRange<float> (0.0f, 1.0f), 0.0f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (v5 (id::specShift), "Spectral Shift", NormalisableRange<float> (-2000.0f, 2000.0f, 0.0f, 0.35f, true), 0.0f, shiftText));
+    l.add (std::make_unique<AudioParameterFloat> (v5 (id::specDeform), "Spectral Deform", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (v5 (id::specMix), "Spectral Mix", NormalisableRange<float> (0.0f, 1.0f), 1.0f, pct));
     return l;
 }
 
@@ -227,6 +247,8 @@ Reader::Reader (AudioProcessorValueTreeState& s)
     fb = { g (id::fbMode), g (id::fbAmount), g (id::fbFrequency), g (id::fbTone), g (id::fbDrive), g (id::fbMix), g (id::fbStereo) };
     st = { g (id::satType), g (id::satDrive), g (id::satCharacter), g (id::satTone), g (id::satMix), g (id::satOutput) };
     limiter = g (id::limiter);
+    sp = { g (id::specOn), g (id::specSize), g (id::specSource), g (id::specFreeze), g (id::specPosition),
+           g (id::specFocus), g (id::specResonance), g (id::specShift), g (id::specDeform), g (id::specMix) };
     const auto q = [&g] (const char* n) { return g (id::seq (n)); };
     sq = { q ("run"), q ("sync"), q ("hold"), q ("keep"), q ("steps"), q ("loop_start"), q ("loop_end"), q ("rate"), q ("division"),
            q ("swing"), q ("gate"), q ("probability"), q ("humanize"), q ("direction"), q ("transition"), q ("time"),
@@ -278,6 +300,8 @@ fa::dsp::EngineParams Reader::read() const noexcept
     e.feedback = { (fa::dsp::FeedbackMode) i (fb.mode), f (fb.amount), f (fb.frequency), f (fb.tone), f (fb.drive), f (fb.mix), f (fb.stereo) };
     e.saturation = { (fa::dsp::SaturationType) i (st.type), f (st.drive), f (st.character), f (st.tone), f (st.mix), f (st.output) };
     e.limiter = f (limiter) > 0.5;
+    e.spectral = { f (sp.on) > 0.5, (fa::dsp::SpectralSize) i (sp.size), (fa::dsp::SpectralSource) i (sp.source), f (sp.freeze) > 0.5,
+                   f (sp.position), f (sp.focus), f (sp.resonance), f (sp.shift), f (sp.deform), f (sp.mix) };
     return e;
 }
 }
