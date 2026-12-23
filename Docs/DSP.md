@@ -4,7 +4,7 @@
 
 ## Put signala
 
-Ulaz → pojačanje → oversampling → filteri A i B (paralelno ili serijski) → DC blok → mix → decimacija → izlaz → bypass
+Ulaz → pojačanje → oversampling → filteri A i B (paralelno ili serijski) → feedback → saturacija → DC blok → mix → decimacija → izlaz → limiter → bypass
 
 Mix se računa unutar oversamplinga, pa suhi i filtrirani signal imaju istu fazu putanje. Bypass kasni koliko i obrada.
 
@@ -36,6 +36,9 @@ Mix se računa unutar oversamplinga, pa suhi i filtrirani signal imaju istu fazu
 - **Evolve** polako udaljava svaki korak od zadate vrijednosti. Prvi prolaz je identičan originalu, a novi cilj stiže svakih osam prolaza. Obrazac se ne prepisuje, pa ga Reset vraća.
 - **Uz Sync sekvencer staje sa transportom.** Bez transporta, na primjer u Standalone verziji, radi slobodno na 120 BPM.
 - **Obrazac je niz atomičnih vrijednosti.** Interfejs ga mijenja dok zvuk svira, bez zaključavanja.
-- **Nema limitera na izlazu.** Visok ulaz, puna rezonanca i drive mogu preći 0 dBFS.
+- **Feedback ne može pobjeći.** tanh u petlji ograničava povratni signal na ±1.1, pa količina preko praga daje stabilnu samooscilaciju. U petlji je i DC blok.
+- **Petlja je podešena.** Kašnjenje se koriguje za fazu filtera u petlji. Izmjereno odstupanje je najviše 8 centi od 55 Hz do 3 kHz, u režimu iza filtera.
+- **Petlja nikad ne prolazi kroz FFT**, jer bi se latencija čula kao eho.
+- **Limiter** ima trenutni napad i nema latenciju. Ispod 0 dBFS ne mijenja signal ni za jedan bit. Štiti od naglih vrhova, ali nije zamjena za mastering limiter.
 
 Konstante u `voicingFor` su zvučni izbor. Nisu izmjerene na hardveru.

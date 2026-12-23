@@ -9,7 +9,7 @@ namespace
 {
 const Identifier kPattern { "PATTERN" }, kSequences { "SEQUENCES" };
 // Trake se pamte po imenu, pa nova traka ne mijenja znacenje starih fajlova.
-const char* const kLaneKeys[kNumSeqLanes] { "cutoff", "resonance", "drive", "response", "morph", "mod_depth" };
+const char* const kLaneKeys[kNumSeqLanes] { "cutoff", "resonance", "drive", "response", "morph", "mod_depth", "feedback" };
 
 template <typename Getter>
 String join (Getter&& get)

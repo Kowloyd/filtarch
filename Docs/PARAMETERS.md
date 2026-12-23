@@ -35,7 +35,7 @@ ID-ovi i redoslijed izbora su dio formata sesije. Nakon prvog izdanja se ne mije
 | `lfoN_division` | Division | 8 taktova–1/64, D i T | 1/4 | da |
 | `lfo2_link` | LFO 2 Link | uklj./isklj. | isklj. | da |
 | `modN_source`, `modN_scale` | izvor, skaliranje | Off, LFO 1, LFO 2 | Off (veza 1: LFO 1) | ne |
-| `modN_dest` | odredište | 14 odredišta | None (veza 1: Cutoff) | ne |
+| `modN_dest` | odredište | 18 odredišta | None (veza 1: Cutoff) | ne |
 | `modN_amount` | Amount | ±100 % | 0 % | da |
 
 ## Dodato u 0.5.0: sekvencer
@@ -53,7 +53,23 @@ ID-ovi i redoslijed izbora su dio formata sesije. Nakon prvog izdanja se ne mije
 | `seq_gate`, `seq_probability`, `seq_amount` | Gate, Probability, Amount | 0–100 % | 100 % |
 | `seq_<traka>_on`, `seq_<traka>_amount` | uključena traka, količina trake | uklj./isklj., 0–100 % | samo Cutoff, 50 % |
 
-Trake: `cutoff`, `resonance`, `drive`, `response`, `morph`, `mod_depth`. Vrijednosti koraka nisu parametri, čuvaju se u stanju plugina.
+Trake: `cutoff`, `resonance`, `drive`, `response`, `morph`, `mod_depth`, `feedback` (od 0.6.0). Vrijednosti koraka nisu parametri, čuvaju se u stanju plugina.
+
+## Dodato u 0.6.0: feedback, saturacija, limiter
+
+| ID | Naziv | Opseg | Početno |
+| --- | --- | --- | --- |
+| `fb_mode` | Position | Around filter, After filter | After filter |
+| `fb_amount` | Amount | ±100 % | 0 % |
+| `fb_frequency` | Frequency | 20 Hz–5 kHz | 110 Hz |
+| `fb_tone`, `fb_mix`, `fb_stereo` | Tone, Mix, Stereo | 0–100 % | 70 %, 100 %, 0 % |
+| `fb_drive` | Drive | 0–36 dB | 0 dB |
+| `sat_type` | Type | Off, Soft, Clip, Tube, Diode, Fold | Off |
+| `sat_drive` | Drive | 0–36 dB | 12 dB |
+| `sat_character`, `sat_mix` | Character, Mix | 0–100 % | 0 %, 100 % |
+| `sat_tone` | Tone | ±100 % | 0 % |
+| `sat_output` | Output | ±24 dB | 0 dB |
+| `output_limiter` | Limiter | uklj./isklj. | uklj. |
 
 Podjele za taktove podrazumijevaju 4/4. Izvori i odredišta nisu automatizabilni, pa se liste mogu širiti bez uticaja na stare projekte.
 

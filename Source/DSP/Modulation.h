@@ -10,12 +10,14 @@ enum class ModSource { None, Lfo1, Lfo2 };
 constexpr int kNumModSources = 3;
 
 enum class ModDest { None, Cutoff, Resonance, Drive, Response, Morph, OffsetB, ResponseB, Mix, Output,
-                     Lfo1Rate, Lfo2Rate, Lfo1Depth, Lfo2Depth, SeqAmount };
-constexpr int kNumModDests = 15;
+                     Lfo1Rate, Lfo2Rate, Lfo1Depth, Lfo2Depth, SeqAmount,
+                     FbAmount, FbFrequency, SatDrive, SatCharacter };
+constexpr int kNumModDests = 19;
 constexpr int kNumModSlots = 8;
 
 // Raspon odredista pri kolicini od 100 %.
-constexpr double kModRange[kNumModDests] { 0, 5 /*okt*/, 1, 24 /*dB*/, 3, 1, 48 /*polutona*/, 3, 1, 12 /*dB*/, 4 /*okt*/, 4, 1, 1, 1 };
+constexpr double kModRange[kNumModDests] { 0, 5 /*okt*/, 1, 24 /*dB*/, 3, 1, 48 /*polutona*/, 3, 1, 12 /*dB*/, 4 /*okt*/, 4, 1, 1, 1,
+                                           1, 4 /*okt*/, 24 /*dB*/, 1 };
 
 struct ModSlot
 {

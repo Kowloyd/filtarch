@@ -31,20 +31,26 @@ const StringArray& sourceNames()
 const StringArray& destNames()
 {
     static const StringArray n { "None", "Cutoff", "Resonance", "Drive", "Response", "A/B Morph", "B Offset", "B Response",
-                                 "Mix", "Output", "LFO 1 Rate", "LFO 2 Rate", "LFO 1 Depth", "LFO 2 Depth", "Seq Amount" };
+                                 "Mix", "Output", "LFO 1 Rate", "LFO 2 Rate", "LFO 1 Depth", "LFO 2 Depth", "Seq Amount",
+                                 "Feedback", "Feedback Freq", "Saturation Drive", "Saturation Char" };
     jassert (n.size() == fa::dsp::kNumModDests); return n;
 }
 
+const StringArray& saturationNames()
+{
+    static const StringArray n { "Off", "Soft", "Clip", "Tube", "Diode", "Fold" };
+    return n;
+}
 const StringArray& laneNames()
 {
-    static const StringArray n { "Cutoff", "Resonance", "Drive", "Response", "A/B Morph", "Mod Depth" };
+    static const StringArray n { "Cutoff", "Resonance", "Drive", "Response", "A/B Morph", "Mod Depth", "Feedback" };
     jassert (n.size() == fa::dsp::kNumSeqLanes); return n;
 }
 namespace id
 {
 String seqLane (int lane, const char* name)
 {
-    static const char* const keys[] { "cutoff", "resonance", "drive", "response", "morph", "mod_depth" };
+    static const char* const keys[] { "cutoff", "resonance", "drive", "response", "morph", "mod_depth", "feedback" };
     return String ("seq_") + keys[lane] + "_" + name;
 }
 }
@@ -181,6 +187,30 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
         addSwitch (id::seqLane (i, "on"), n + " On", i == 0);
         l.add (std::make_unique<AudioParameterFloat> (pid3 (id::seqLane (i, "amount")), n + " Amount", NormalisableRange<float> (0.0f, 1.0f), 0.5f, pct));
     }
+
+    // Dodato u 0.6.0 (versionHint 4): feedback, saturacija i limiter.
+    const auto addFloat = [&] (const char* key, const String& name, NormalisableRange<float> range, float def, const AudioParameterFloatAttributes& text)
+    {
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { key, 4 }, name, range, def, text));
+    };
+    const NormalisableRange<float> loopRange (20.0f, 5000.0f,
+        [] (float a, float b, float t) { return a * std::pow (b / a, t); },
+        [] (float a, float b, float v) { return std::log (v / a) / std::log (b / a); },
+        [] (float a, float b, float v) { return jlimit (a, b, v); });
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { id::fbMode, 4 }, "Feedback Mode", StringArray { "Around filter", "After filter" }, 1));
+    addFloat (id::fbAmount, "Feedback Amount", { -1.0f, 1.0f }, 0.0f, pct);
+    addFloat (id::fbFrequency, "Feedback Frequency", loopRange, 110.0f, hz);
+    addFloat (id::fbTone, "Feedback Tone", { 0.0f, 1.0f }, 0.7f, pct);
+    addFloat (id::fbDrive, "Feedback Drive", { 0.0f, 36.0f }, 0.0f, db);
+    addFloat (id::fbMix, "Feedback Mix", { 0.0f, 1.0f }, 1.0f, pct);
+    addFloat (id::fbStereo, "Feedback Stereo", { 0.0f, 1.0f }, 0.0f, pct);
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { id::satType, 4 }, "Saturation Type", saturationNames(), 0));
+    addFloat (id::satDrive, "Saturation Drive", { 0.0f, 36.0f }, 12.0f, db);
+    addFloat (id::satCharacter, "Saturation Character", { 0.0f, 1.0f }, 0.0f, pct);
+    addFloat (id::satTone, "Saturation Tone", { -1.0f, 1.0f }, 0.0f, pct);
+    addFloat (id::satMix, "Saturation Mix", { 0.0f, 1.0f }, 1.0f, pct);
+    addFloat (id::satOutput, "Saturation Output", { -24.0f, 24.0f }, 0.0f, db);
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { id::limiter, 4 }, "Output Limiter", true));
     return l;
 }
 
@@ -194,6 +224,9 @@ Reader::Reader (AudioProcessorValueTreeState& s)
     for (int i = 0; i < 2; ++i)
         lfos[i] = { g (id::lfo (i, "rate")), g (id::lfo (i, "depth")), g (id::lfo (i, "glide")), g (id::lfo (i, "phase")),
                     g (id::lfo (i, "shape")), g (id::lfo (i, "sync")), g (id::lfo (i, "division")), g (id::lfo (i, "unipolar")) };
+    fb = { g (id::fbMode), g (id::fbAmount), g (id::fbFrequency), g (id::fbTone), g (id::fbDrive), g (id::fbMix), g (id::fbStereo) };
+    st = { g (id::satType), g (id::satDrive), g (id::satCharacter), g (id::satTone), g (id::satMix), g (id::satOutput) };
+    limiter = g (id::limiter);
     const auto q = [&g] (const char* n) { return g (id::seq (n)); };
     sq = { q ("run"), q ("sync"), q ("hold"), q ("keep"), q ("steps"), q ("loop_start"), q ("loop_end"), q ("rate"), q ("division"),
            q ("swing"), q ("gate"), q ("probability"), q ("humanize"), q ("direction"), q ("transition"), q ("time"),
@@ -242,6 +275,9 @@ fa::dsp::EngineParams Reader::read() const noexcept
         s.laneOn[(size_t) n] = f (laneOn[n]) > 0.5;
         s.laneAmount[(size_t) n] = f (laneAmount[n]);
     }
+    e.feedback = { (fa::dsp::FeedbackMode) i (fb.mode), f (fb.amount), f (fb.frequency), f (fb.tone), f (fb.drive), f (fb.mix), f (fb.stereo) };
+    e.saturation = { (fa::dsp::SaturationType) i (st.type), f (st.drive), f (st.character), f (st.tone), f (st.mix), f (st.output) };
+    e.limiter = f (limiter) > 0.5;
     return e;
 }
 }

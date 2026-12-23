@@ -87,7 +87,7 @@ int main()
     std::puts ("[6] Alati za obrasce");
     for (std::uint32_t seed = 1; seed < 300; ++seed)
     {
-        const LaneSelection lanes { true, true, false, false, false, false }; const auto d = randomizePattern (ramp(), lanes, seed); double lo = 9, hi = -9; int active = 0; bool kept = true, scale = true;
+        const LaneSelection lanes { true, true }; const auto d = randomizePattern (ramp(), lanes, seed); double lo = 9, hi = -9; int active = 0; bool kept = true, scale = true;
         for (const auto& st : d)
         {
             lo = std::min (lo, (double) st.value[0]); hi = std::max (hi, (double) st.value[0]); active += st.active; kept = kept && std::abs (st.value[2]) < 1.0e-9f;

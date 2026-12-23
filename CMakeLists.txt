@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FilterArchitect VERSION 0.5.0 LANGUAGES C CXX)
+project(FilterArchitect VERSION 0.6.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,6 +31,9 @@ if(FA_BUILD_TESTS)
   add_executable(SequencerTests Tests/SequencerTests.cpp)
   target_link_libraries(SequencerTests PRIVATE fa_dsp)
   add_test(NAME SequencerTests COMMAND SequencerTests)
+  add_executable(FeedbackTests Tests/FeedbackTests.cpp)
+  target_link_libraries(FeedbackTests PRIVATE fa_dsp)
+  add_test(NAME FeedbackTests COMMAND FeedbackTests)
 endif()
 
 if(NOT FA_BUILD_PLUGIN)
@@ -74,11 +77,13 @@ target_sources(FilterArchitect PRIVATE
   Source/PluginProcessor.cpp
   Source/PluginEditor.cpp
   Source/SequencerPage.cpp
+  Source/DrivePage.cpp
   Source/Parameters/Parameters.cpp
   Source/UI/HardwareLookAndFeel.cpp
   Source/UI/ResponseDisplay.cpp
   Source/UI/LfoDisplay.cpp
   Source/UI/SequencerView.cpp
+  Source/UI/TransferDisplay.cpp
   Source/Presets/SequenceState.cpp)
 
 target_compile_definitions(FilterArchitect PUBLIC

@@ -46,6 +46,6 @@ private:
     fa::dsp::Transport transport;
     std::atomic<int> restartRequests { 0 };
     int restartsDone = 0;                     // samo audio nit
-    static constexpr int kStateVersion = 3;
+    static constexpr int kStateVersion = 4;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FilterArchitectProcessor)
 };

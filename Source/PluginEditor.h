@@ -4,6 +4,7 @@
 #include "UI/LfoDisplay.h"
 #include "UI/ResponseDisplay.h"
 #include "UI/SequencerView.h"
+#include "UI/TransferDisplay.h"
 
 class FilterArchitectEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -13,9 +14,10 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void refresh() { timerCallback(); }
-    void openSequencer() { showPage (true); }
+    void openPage (int index) { showPage ((Page) juce::jlimit (0, 2, index)); }
 
 private:
+    enum class Page { Modulation, Sequencer, Drive };
     using State = juce::AudioProcessorValueTreeState;
     static constexpr int kW = 1150, kH = 820;
 
@@ -57,7 +59,9 @@ private:
     void addToggle (Toggle&, const juce::String& id, const juce::String& name, const juce::String& tip);
     void buildSequencerPage();
     void layoutSequencerPage();
-    void showPage (bool sequencer);
+    void showPage (Page);
+    void buildDrivePage();
+    void layoutDrivePage();
     void selectLane (int lane);
     void selectPattern (int index);
     void changePattern (bool mutate);
@@ -68,7 +72,7 @@ private:
     FilterArchitectProcessor& proc;
     fa::ui::HardwareLookAndFeel lnf;
     juce::Component content;      // logicka velicina 1150 x 820, skalira se sa prozorom
-    juce::Component modulationPage, sequencerPage;
+    juce::Component modulationPage, sequencerPage, drivePage;
     juce::Component* host = &content;                  // gdje add* funkcije stavljaju kontrole
     fa::ui::ResponseDisplay display;
     Knob cutoff, resonance, drive, response, blend, offsetB, responseB, input, output, mix;
@@ -76,7 +80,7 @@ private:
     LfoPanel lfos[2];
     Toggle lfo2Link, bypass;
     MatrixRow rows[fa::dsp::kNumModSlots];
-    juce::TextButton modulationTab { "Modulation" }, sequencerTab { "Sequencer" };
+    juce::TextButton modulationTab { "Modulation" }, sequencerTab { "Sequencer" }, driveTab { "Feedback & Drive" };
 
     // Stranica sekvencera
     fa::ui::SequencerView steps;
@@ -88,7 +92,14 @@ private:
          seqTime, seqMorph, seqEvolve, seqAmount;
     Choice seqDivision, seqDirection, seqTransition;
     std::unique_ptr<juce::FileChooser> chooser;
-    bool sequencerShown = false;
+    Page page = Page::Modulation;
+
+    // Stranica feedbacka i saturacije
+    Choice fbMode, satType;
+    Knob fbAmount, fbFrequency, fbTone, fbDrive, fbMix, fbStereo, satDrive, satCharacter, satTone, satMix, satOutput;
+    fa::ui::TransferDisplay transfer;
+    Toggle limiter;
+    juce::Label limiterNote;
 
     juce::Label slopeNote;
     juce::TooltipWindow tooltips { this, 600 };

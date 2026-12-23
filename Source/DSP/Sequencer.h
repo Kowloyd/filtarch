@@ -1,5 +1,5 @@
 #pragma once
-// Sekvencer do 32 koraka sa sest traka.
+// Sekvencer do 32 koraka sa sedam traka.
 //
 // Izlaz je funkcija pozicije: isti polozaj u projektu uvijek daje isti korak, istu vjerovatnocu i
 // istu evoluciju. Zato skok, loop i promjena tempa u DAW-u ne mogu razdvojiti sekvencu i projekat,
@@ -11,8 +11,8 @@
 namespace fa::dsp
 {
 // Redoslijed traka i izbora je dio formata sesije. Nove stavke idu na kraj.
-enum class SeqLane { Cutoff, Resonance, Drive, Response, Morph, ModDepth };
-constexpr int kNumSeqLanes = 6;
+enum class SeqLane { Cutoff, Resonance, Drive, Response, Morph, ModDepth, Feedback };
+constexpr int kNumSeqLanes = 7;
 constexpr int kMaxSteps = 32;
 
 enum class SeqTransition { Step, Glide, Smooth };
@@ -91,8 +91,8 @@ struct SequencerParams
     double morph = 0.0;               // 0 = obrazac A, 1 = obrazac B
     double evolve = 0.0;
     double amount = 1.0;
-    std::array<bool, kNumSeqLanes>   laneOn { true, false, false, false, false, false };
-    std::array<double, kNumSeqLanes> laneAmount { 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 };
+    std::array<bool, kNumSeqLanes>   laneOn { true };
+    std::array<double, kNumSeqLanes> laneAmount { 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 };
 };
 
 class Sequencer
@@ -252,7 +252,7 @@ private:
             // stize svakih osam prolaza, pa obrazac dugo ostaje prepoznatljiv.
             const double pass = (double) std::max<std::int64_t> (0, k / loopLength()) / 8.0;
             const double whole = std::floor (pass), t = pass - whole;
-            const auto seed = kSeedEvolve + (std::uint64_t) (i * kNumSeqLanes + lane);
+            const auto seed = kSeedEvolve + (std::uint64_t) (i * 16 + lane);
             const double n0 = hashNoise (seed, (std::int64_t) whole), n1 = hashNoise (seed, (std::int64_t) whole + 1);
             v += p.evolve * 0.6 * (1.0 - std::exp (-pass)) * (n0 + (n1 - n0) * t);
         }

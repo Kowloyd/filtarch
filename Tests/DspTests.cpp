@@ -164,7 +164,7 @@ int main (int argc, char** argv)
     std::puts ("[6] Oversampling: prolazni opseg i najjaci alias ispod 20 kHz (ton 5 kHz, drive 18 dB)");
     for (double f : { 1000.0, 15000.0, 20000.0 })
     {
-        auto e = base (6); e.mix = 0; FilterEngine eng; eng.prepare (48000, e); std::vector<float> L (48000), R; for (size_t n = 0; n < L.size(); ++n) L[n] = (float) std::sin (2 * kPi * f * n / 48000); R = L; run (eng, L, R, 512);
+        auto e = base (6); e.mix = 0; e.limiter = false; FilterEngine eng; eng.prepare (48000, e); std::vector<float> L (48000), R; for (size_t n = 0; n < L.size(); ++n) L[n] = (float) std::sin (2 * kPi * f * n / 48000); R = L; run (eng, L, R, 512);
         std::vector<double> y (L.begin() + 9600, L.end()); const double g = dB (toneGain (y, f, 48000)); check (std::abs (g) < 0.1, "ravnost", g);
     }
     for (int s = 1; s <= 3; ++s) std::printf ("  latencija %dx: %.2f uzoraka\n", 1 << s, Oversampler::latencyFor (s));

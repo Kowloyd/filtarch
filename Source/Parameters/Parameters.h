@@ -13,6 +13,10 @@ inline constexpr auto modelA = "filter_model_a", modelB = "filter_model_b", blen
     routing = "filter_routing", offsetB = "filter_b_offset", responseB = "filter_b_response",
     lfo2Link = "lfo2_link",
     seqReset = "seq_reset",
+    fbMode = "fb_mode", fbAmount = "fb_amount", fbFrequency = "fb_frequency", fbTone = "fb_tone",
+    fbDrive = "fb_drive", fbMix = "fb_mix", fbStereo = "fb_stereo",
+    satType = "sat_type", satDrive = "sat_drive", satCharacter = "sat_character", satTone = "sat_tone",
+    satMix = "sat_mix", satOutput = "sat_output", limiter = "output_limiter",
     mix = "mix", quality = "quality", bypass = "bypass";
 
 // "lfo1_rate" ... "lfo2_unipolar"; "mod1_source" ... "mod8_scale"
@@ -30,6 +34,7 @@ const juce::StringArray& divisionNames();
 const juce::StringArray& sourceNames();
 const juce::StringArray& destNames();
 const juce::StringArray& laneNames();
+const juce::StringArray& saturationNames();
 
 // Kesirani pokazivaci: audio nit cita samo atomicne vrijednosti.
 class Reader
@@ -43,6 +48,9 @@ private:
     struct Lfo { std::atomic<float>*rate,*depth,*glide,*phase,*shape,*sync,*division,*unipolar; } lfos[2];
     struct Seq { std::atomic<float>*run,*sync,*hold,*keep,*steps,*loopStart,*loopEnd,*rate,*division,*swing,*gate,*probability,
                                    *humanize,*direction,*transition,*time,*morph,*evolve,*amount; } sq;
+    struct Fb { std::atomic<float>*mode,*amount,*frequency,*tone,*drive,*mix,*stereo; } fb;
+    struct Sat { std::atomic<float>*type,*drive,*character,*tone,*mix,*output; } st;
+    std::atomic<float>* limiter;
     std::atomic<float> *laneOn[fa::dsp::kNumSeqLanes], *laneAmount[fa::dsp::kNumSeqLanes];
     struct Slot { std::atomic<float>*source,*dest,*amount,*scale; } slots[fa::dsp::kNumModSlots];
 };

@@ -10,7 +10,7 @@ namespace
 {
 const Rectangle<int> kSetup { 20, 60, 226, 372 }, kFilter { 258, 60, 872, 372 },
                      kLfo[2] { { 20, 484, 276, 316 }, { 308, 484, 276, 316 } }, kMatrix { 596, 484, 534, 316 },
-                     kSequencer { 20, 484, 1110, 316 };
+                     kSequencer { 20, 484, 1110, 316 }, kFeedback { 20, 484, 520, 316 }, kSaturation { 552, 484, 578, 316 };
 constexpr int kRowY = 542, kRowH = 31;
 }
 
@@ -38,14 +38,15 @@ FilterArchitectEditor::FilterArchitectEditor (FilterArchitectProcessor& p) : Aud
     addKnob (mix, id::mix, "Mix", "Dry and filtered balance");
     resonance.slider.setColour (Slider::rotarySliderFillColourId, col::terracotta);
 
-    for (auto* page : { &modulationPage, &sequencerPage })
+    for (auto* pg : { &modulationPage, &sequencerPage, &drivePage })
     {
-        content.addChildComponent (page);
-        page->setInterceptsMouseClicks (false, true);
+        content.addChildComponent (pg);
+        pg->setInterceptsMouseClicks (false, true);
     }
-    for (auto* tab : { &modulationTab, &sequencerTab }) content.addAndMakeVisible (tab);
-    modulationTab.onClick = [this] { showPage (false); };
-    sequencerTab.onClick  = [this] { showPage (true); };
+    for (auto* tab : { &modulationTab, &sequencerTab, &driveTab }) content.addAndMakeVisible (tab);
+    modulationTab.onClick = [this] { showPage (Page::Modulation); };
+    sequencerTab.onClick  = [this] { showPage (Page::Sequencer); };
+    driveTab.onClick      = [this] { showPage (Page::Drive); };
 
     host = &modulationPage;
     for (int i = 0; i < 2; ++i)
@@ -80,14 +81,20 @@ FilterArchitectEditor::FilterArchitectEditor (FilterArchitectProcessor& p) : Aud
     }
 
     buildSequencerPage();
+    buildDrivePage();
     host = &content;
 
     slopeNote.setFont (FontOptions (13.0f));
     slopeNote.setColour (Label::textColourId, col::quiet);
     content.addAndMakeVisible (slopeNote);
     addToggle (bypass, id::bypass, "Bypass", "Pass the input through unchanged");
+    addToggle (limiter, id::limiter, "Limiter", "Keeps the output below 0 dBFS. Does nothing to quieter sound");
+    limiterNote.setFont (FontOptions (14.0f));
+    limiterNote.setColour (Label::textColourId, col::terracotta.brighter (0.4f));
+    limiterNote.setJustificationType (Justification::centredRight);
+    content.addAndMakeVisible (limiterNote);
 
-    showPage (false);
+    showPage (Page::Modulation);
     sendLookAndFeelChange();   // kontrole su nastale prije nego sto su dobile izgled
 
     setResizable (true, true);
@@ -143,6 +150,7 @@ void FilterArchitectEditor::showModulation (Knob& k, ModDest d, const fa::dsp::E
     for (const auto& s : p.mod.slots)
         routed = routed || (s.dest == d && s.source != fa::dsp::ModSource::None && std::abs (s.amount) > 0.0);
     static constexpr ModDest laneTargets[] { ModDest::Cutoff, ModDest::Resonance, ModDest::Drive, ModDest::Response, ModDest::Morph };
+    routed = routed || (d == ModDest::FbAmount && p.seq.run && p.seq.laneOn[(size_t) fa::dsp::SeqLane::Feedback]);
     for (size_t l = 0; l < std::size (laneTargets); ++l)
         routed = routed || (p.seq.run && p.seq.laneOn[l] && laneTargets[l] == d);
 
@@ -154,7 +162,7 @@ void FilterArchitectEditor::showModulation (Knob& k, ModDest d, const fa::dsp::E
     }
     const float m = proc.telemetry().dest[(int) d].load (std::memory_order_relaxed);
     const float base = k.param->convertFrom0to1 (k.param->getValue());
-    const bool octaves = d == ModDest::Cutoff || d == ModDest::Lfo1Rate || d == ModDest::Lfo2Rate;
+    const bool octaves = d == ModDest::Cutoff || d == ModDest::Lfo1Rate || d == ModDest::Lfo2Rate || d == ModDest::FbFrequency;
     const auto range = k.param->getNormalisableRange();
     const float v = jlimit (range.start, range.end, octaves ? base * std::exp2 (m) : base + m);
     const float n = k.param->convertTo0to1 (v);
@@ -183,6 +191,14 @@ void FilterArchitectEditor::timerCallback()
     showModulation (lfos[0].rate, ModDest::Lfo1Rate, p);   showModulation (lfos[1].rate, ModDest::Lfo2Rate, p);
     showModulation (lfos[0].depth, ModDest::Lfo1Depth, p); showModulation (lfos[1].depth, ModDest::Lfo2Depth, p);
     showModulation (seqAmount, ModDest::SeqAmount, p);
+    showModulation (fbAmount, ModDest::FbAmount, p);   showModulation (fbFrequency, ModDest::FbFrequency, p);
+    showModulation (satDrive, ModDest::SatDrive, p);   showModulation (satCharacter, ModDest::SatCharacter, p);
+
+    const bool after = p.feedback.mode == fa::dsp::FeedbackMode::AfterFilter;
+    fbMix.slider.setEnabled (after); fbMix.slider.setAlpha (after ? 1.0f : 0.4f);
+    transfer.update (p.saturation, t.dest[(int) ModDest::SatDrive].load (std::memory_order_relaxed), t.dest[(int) ModDest::SatCharacter].load (std::memory_order_relaxed));
+    const float reduction = -Decibels::gainToDecibels (t.limiterGain.load (std::memory_order_relaxed));
+    limiterNote.setText (reduction > 0.1f ? "-" + String (reduction, 1) + " dB" : String(), dontSendNotification);
     display.setLiveCutoff (cutoff.slider.getProperties().contains ("mod")
                                ? cutoff.param->convertFrom0to1 ((float) cutoff.slider.getProperties()["mod"]) : 0.0f);
 
@@ -195,7 +211,7 @@ void FilterArchitectEditor::timerCallback()
         const auto& s = p.mod.slots[(size_t) i];
         const bool on = s.source != fa::dsp::ModSource::None && s.dest != ModDest::None;
         const float v = on && std::abs (s.amount) > 0.0 ? 0.25f + 0.75f * std::abs (t.lfo[(int) s.source - 1].load (std::memory_order_relaxed)) : 0.0f;
-        if (! sequencerShown && std::abs (v - rows[i].activity) > 0.02f)
+        if (page == Page::Modulation && std::abs (v - rows[i].activity) > 0.02f)
         {
             rows[i].activity = v;
             const float k = (float) getWidth() / kW;
@@ -230,7 +246,16 @@ void FilterArchitectEditor::paint (Graphics& g)
     g.setColour (col::text);
     g.setFont (FontOptions (24.0f, Font::bold));
     g.drawText ("Filter Architect", 22, 14, 400, 34, Justification::centredLeft);
-    if (sequencerShown) { panel (kSequencer); return; }
+    if (page == Page::Sequencer) { panel (kSequencer); return; }
+    if (page == Page::Drive)
+    {
+        panel (kFeedback); panel (kSaturation);
+        g.setColour (col::text);
+        g.setFont (FontOptions (16.0f, Font::bold));
+        g.drawText ("Feedback", kFeedback.getX() + 14, 492, 120, 22, Justification::centredLeft);
+        g.drawText ("Saturation", kSaturation.getX() + 14, 492, 120, 22, Justification::centredLeft);
+        return;
+    }
 
     panel (kLfo[0]); panel (kLfo[1]); panel (kMatrix);
     g.setColour (col::text);
@@ -258,10 +283,14 @@ void FilterArchitectEditor::resized()
 {
     content.setTransform (AffineTransform::scale ((float) getWidth() / kW));
     content.setBounds (0, 0, kW, kH);
-    for (auto* page : { &modulationPage, &sequencerPage }) page->setBounds (0, 0, kW, kH);
+    for (auto* pg : { &modulationPage, &sequencerPage, &drivePage }) pg->setBounds (0, 0, kW, kH);
     modulationTab.setBounds (20, 444, 120, 30);
     sequencerTab.setBounds (146, 444, 120, 30);
+    driveTab.setBounds (272, 444, 150, 30);
     layoutSequencerPage();
+    layoutDrivePage();
+    limiter.button.setBounds (940, 18, 90, 26);
+    limiterNote.setBounds (860, 18, 76, 26);
     bypass.button.setBounds (1040, 18, 96, 26);
 
     const auto choice = [] (Choice& c, int x, int y, int w) { c.label.setBounds (x - 4, y, w, 18); c.box.setBounds (x, y + 19, w, 28); };

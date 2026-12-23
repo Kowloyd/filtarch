@@ -1,4 +1,4 @@
-// Razvojni alat: crta interfejs u PNG bez hosta. Upotreba: EditorSnapshot izlaz.png [skala] [sequencer] [id=vrijednost ...]
+// Razvojni alat: crta interfejs u PNG bez hosta. Upotreba: EditorSnapshot izlaz.png [skala] [page0..2] [id=vrijednost ...]
 #include "../Source/PluginEditor.h"
 #include "../Source/DSP/PatternTools.h"
 int main (int argc, char** argv)
@@ -6,11 +6,11 @@ int main (int argc, char** argv)
     if (argc < 2) return 2;
     juce::ScopedJuceInitialiser_GUI init;
     FilterArchitectProcessor p; p.prepareToPlay (48000, 512);
-    bool sequencer = false;
-    p.sequences[0].set (fa::dsp::randomizePattern ({}, { true, true, true, true, true, true }, 7));
+    int page = 0;
+    p.sequences[0].set (fa::dsp::randomizePattern ({}, { true, true, true, true, true, true, true }, 7));
     for (int i = 3; i < argc; ++i)
     {
-        if (juce::String (argv[i]) == "sequencer") { sequencer = true; continue; }
+        if (const juce::String s (argv[i]); s.startsWith ("page")) { page = s.getTrailingIntValue(); continue; }
         const auto a = juce::StringArray::fromTokens (argv[i], "=", "");
         if (auto* q = p.state.getParameter (a[0])) q->setValueNotifyingHost (q->convertTo0to1 (a[1].getFloatValue()));
     }
@@ -19,7 +19,7 @@ int main (int argc, char** argv)
     for (int i = 0; i < 40; ++i) { b.clear(); p.processBlock (b, m); }
     std::unique_ptr<juce::AudioProcessorEditor> ed { p.createEditor() };
     auto* editor = dynamic_cast<FilterArchitectEditor*> (ed.get());
-    if (sequencer) editor->openSequencer();
+    editor->openPage (page);
     editor->refresh();
     const float s = argc > 2 ? juce::String (argv[2]).getFloatValue() : 1.0f;
     const auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, s);

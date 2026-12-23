@@ -1,9 +1,12 @@
 #pragma once
 // Stereo filter: glacanje parametara, modulacija, oversampling, dva filtera (paralelno ili serijski) i mix.
-// Ne zavisi od JUCE-a. prepare() se zove van audio niti; process() ne alocira i ne zakljucava.
+// Ne zavisi od JUCE-a. prepare() alocira i zove se van audio niti; process() ne alocira i ne zakljucava.
+#include "FeedbackEngine.h"
 #include "FilterVoice.h"
 #include "Modulation.h"
 #include "Oversampler.h"
+#include "SafetyLimiter.h"
+#include "SaturationEngine.h"
 #include "Sequencer.h"
 #include <atomic>
 #include <initializer_list>
@@ -32,31 +35,39 @@ struct EngineParams
     bool bypass = false;
     ModulationParams mod;
     SequencerParams seq;
+    FeedbackParams feedback;
+    SaturationParams saturation;
+    bool limiter = true;
 };
 
 // Vrijednosti za prikaz. Audio nit pise, interfejs cita.
 struct EngineTelemetry
 {
     std::atomic<float> lfo[2] {}, lfoPhase[2] {}, dest[kNumModDests] {};
+    std::atomic<float> limiterGain { 1.0f };
     std::atomic<int> step { -1 };      // korak koji svira, -1 = sekvencer stoji
 };
 
 class FilterEngine
 {
 public:
-    void prepare (double sampleRate, const EngineParams& initial) noexcept
+    void prepare (double sampleRate, const EngineParams& initial)
     {
         sr = sampleRate;
         for (int i = 1; i <= 3; ++i) latency[i] = (int) std::lround (Oversampler::latencyFor (i));
-        for (auto* s : { &cutoff, &res, &drive, &resp, &blend, &offsetB, &respB, &routing, &in, &out, &mix, &byp }) s->prepare (sr, 8.0);
+        for (auto* s : { &cutoff, &res, &drive, &resp, &blend, &offsetB, &respB, &routing, &fbAmount, &fbFreq, &fbTone, &fbDrive, &fbMix, &fbStereo,
+                        &satDrive, &satCharacter, &satTone, &satMix, &satOutput, &in, &out, &mix, &byp }) s->prepare (sr, 8.0);
         fadeInc = 1.0 / (0.020 * sr);
         levelRelease = 1.0 - std::exp (-1.0 / (0.030 * sr));
         p = initial;
         setTargets();
-        for (auto* s : { &cutoff, &res, &drive, &resp, &blend, &offsetB, &respB, &routing, &in, &out, &mix, &byp }) s->snapToTarget();
+        for (auto* s : { &cutoff, &res, &drive, &resp, &blend, &offsetB, &respB, &routing, &fbAmount, &fbFreq, &fbTone, &fbDrive, &fbMix, &fbStereo,
+                        &satDrive, &satCharacter, &satTone, &satMix, &satOutput, &in, &out, &mix, &byp }) s->snapToTarget();
         for (int slot = 0; slot < 2; ++slot) slots[slot].init (slot == 0 ? p.modelA : p.modelB);
         modulation.prepare (sr, p.mod);
         sequencer.prepare (sr, p.seq);
+        limiter.prepare (sr);
+        for (auto& l : loops) l.prepare (sr * Oversampler::kMaxFactor);
         reset();
     }
 
@@ -65,6 +76,11 @@ public:
         for (auto& o : os) { o.setStages (p.oversamplingStages); o.reset(); }
         for (auto& s : slots) s.reset();
         for (auto& d : dc) d = {};
+        for (auto& l : loops) l.reset();
+        for (auto& s : saturators) s.reset();
+        limiter.reset();
+        satType = p.saturation.type; fbMode = p.feedback.mode;
+        toneValid = false;
         for (auto& c : dry) for (auto& x : c) x = 0.0;
         slope = p.slope; stages = p.oversamplingStages; duck = 1.0;
         slotBActive = false; previousValid = false; levelLog2 = 0.0;
@@ -110,6 +126,10 @@ public:
 
             const int factor = os[0].factor();
             const double osr = sr * factor;
+            updateFeedbackAndSaturation (osr);
+            const bool around = fbMode == FeedbackMode::AroundFilter;
+            const double fbLevel = around ? 1.0 : fbMix.current();
+            double processed[2] {}, thru[2] {};
 
             // Brze promjene (audio-rate modulacija) interpoliraju se za svaki uzorak oversamplinga.
             const bool fast = now.differsFrom (previous);
@@ -129,15 +149,35 @@ public:
                         b = step.blend;
                     }
                     const double x = buf[i];
-                    const double a = runA ? slots[0].process (c, x) : 0.0;
+                    const double t = (double) (i + 1) / factor;
+                    const double fbGain = loopWas.gain + t * (loopNow.gain - loopWas.gain);
+                    const double ret = loopRunning
+                        ? loops[c].read (loopCoeffs, loopWas.delay[c] + t * (loopNow.delay[c] - loopWas.delay[c]), fbGain) : 0.0;
+                    const double input = around ? x + ret : x;
+                    const double a = runA ? slots[0].process (c, input) : 0.0;
                     double wet = a;
-                    if (runB) wet += b * (slots[1].process (c, x + serial * (a - x)) - a);
+                    if (runB) wet += b * (slots[1].process (c, input + serial * (a - input)) - a);
+
+                    if (! around)
+                    {
+                        const double y = wet + ret;
+                        loops[c].write (y);               // pise se i kad je petlja iskljucena, da ne ostane star zvuk
+                        wet += fbLevel * (y - wet);
+                    }
+                    wet = saturators[c].process (sat, wet);
+                    if (around) loops[c].write (wet);
                     wet = blockDc (c, wet);
                     buf[i] = x + m * (wet - x);
                 }
-                const double y = os[c].down (buf) * go;
-                const double thru = delayDry (c, raw);
-                ch[c][n] = (float) (by >= 1.0 ? thru : y + by * (thru - y));
+                processed[c] = os[c].down (buf) * go;
+                thru[c] = delayDry (c, raw);
+            }
+
+            const double safe = p.limiter ? limiter.gainFor (std::max (std::abs (processed[0]), std::abs (processed[1]))) : 1.0;
+            for (int c = 0; c < numChannels; ++c)
+            {
+                const double y = processed[c] * safe;
+                ch[c][n] = (float) (by >= 1.0 ? thru[c] : y + by * (thru[c] - y));
             }
             previous = now;
             for (auto& s : slots) s.advance (fadeInc);
@@ -151,6 +191,7 @@ public:
         }
         for (int d = 0; d < kNumModDests; ++d)
             meters.dest[d].store ((float) (modulation.sum ((ModDest) d) + sequenced ((ModDest) d)), std::memory_order_relaxed);
+        meters.limiterGain.store (p.limiter ? (float) limiter.current() : 1.0f, std::memory_order_relaxed);
         meters.step.store (sequencer.currentStep(), std::memory_order_relaxed);
     }
 
@@ -190,6 +231,7 @@ private:
         if (d == ModDest::Drive)     return lane (SeqLane::Drive);
         if (d == ModDest::Response)  return lane (SeqLane::Response);
         if (d == ModDest::Morph)     return lane (SeqLane::Morph);
+        if (d == ModDest::FbAmount)  return lane (SeqLane::Feedback);
         return 0.0;
     }
 
@@ -214,6 +256,51 @@ private:
         levelLog2 = c.driveLog2 >= levelLog2 ? c.driveLog2 : levelLog2 + levelRelease * (c.driveLog2 - levelLog2);
         c.level = levelLog2;
         return c;
+    }
+
+    // Jednom po uzorku osnovne frekvencije; kolicina i kasnjenje petlje se zatim interpoliraju.
+    void updateFeedbackAndSaturation (double osr) noexcept
+    {
+        const auto m = [this] (ModDest d) { return modulation.sum (d) + sequenced (d); };
+        const double amount = std::clamp (fbAmount.next() + m (ModDest::FbAmount), -1.0, 1.0);
+        const double hz = std::clamp (fbFreq.next() + m (ModDest::FbFrequency), 4.0, 13.0);       // log2: 16 Hz..8 kHz
+        const double tone = fbTone.next(), drv = fbDrive.next(), spread = fbStereo.next();
+        fbMix.next();
+
+        const bool wasRunning = loopRunning;
+        loopRunning = std::abs (amount) > 0.0 || std::abs (loopNow.gain) > 0.0
+                   || modulation.isUsed (ModDest::FbAmount) || sequencer.drives (SeqLane::Feedback);
+        loopWas = loopNow;
+        if (loopRunning)
+        {
+            const bool toneChanged = ! toneValid || std::abs (tone - lastTone) > 1.0e-7 || std::abs (drv - lastFbDrive) > 1.0e-6;
+            if (toneChanged)
+            {
+                loopCoeffs.setTone (tone, dbToGain (drv), osr);
+                lastTone = tone; lastFbDrive = drv;
+            }
+            if (toneChanged || std::abs (hz - lastHz) > 1.0e-9 || std::abs (spread - lastSpread) > 1.0e-7)
+            {
+                lastHz = hz; lastSpread = spread;
+                loopNow.delay[0] = loopCoeffs.delayFor (std::exp2 (hz - spread / 12.0));
+                loopNow.delay[1] = loopCoeffs.delayFor (std::exp2 (hz + spread / 12.0));
+            }
+            toneValid = true;
+            if (! wasRunning) for (int c = 0; c < 2; ++c) loopWas.delay[c] = loopNow.delay[c];
+        }
+        loopNow.gain = 1.1 * amount;
+
+        const double sd = std::clamp (satDrive.next() + m (ModDest::SatDrive), 0.0, 36.0);
+        const double sc = std::clamp (satCharacter.next() + m (ModDest::SatCharacter), 0.0, 1.0);
+        const double st = satTone.next(), so = satOutput.next(), sm = satMix.next();
+        sat.type = satType;
+        if (satType == SaturationType::Off) return;
+        sat.character = sc; sat.mix = sm;
+        if (std::abs (sd - lastSat[0]) + std::abs (st - lastSat[1]) + std::abs (so - lastSat[2]) + std::abs (osr - lastSat[3]) > 1.0e-7)
+        {
+            sat.setLevels (sd, st, so, osr);
+            lastSat[0] = sd; lastSat[1] = st; lastSat[2] = so; lastSat[3] = osr;
+        }
     }
 
     void applyControls (const Controls& c, double osr, int first, int end, bool runA, bool runB) noexcept
@@ -275,6 +362,19 @@ private:
         offsetB.setTarget (std::clamp (p.offsetB, -48.0, 48.0));
         respB.setTarget (p.responseB);
         routing.setTarget (p.routing == FilterRouting::Serial ? 1.0 : 0.0);
+        const auto& f = p.feedback;
+        fbAmount.setTarget (std::clamp (f.amount, -1.0, 1.0));
+        fbFreq.setTarget (std::log2 (std::clamp (f.frequencyHz, 16.0, 8192.0)));
+        fbTone.setTarget (std::clamp (f.tone, 0.0, 1.0));
+        fbDrive.setTarget (std::clamp (f.driveDb, 0.0, 36.0));
+        fbMix.setTarget (std::clamp (f.mix, 0.0, 1.0));
+        fbStereo.setTarget (std::clamp (f.stereo, 0.0, 1.0));
+        const auto& s = p.saturation;
+        satDrive.setTarget (std::clamp (s.driveDb, 0.0, 36.0));
+        satCharacter.setTarget (std::clamp (s.character, 0.0, 1.0));
+        satTone.setTarget (std::clamp (s.tone, -1.0, 1.0));
+        satMix.setTarget (std::clamp (s.mix, 0.0, 1.0));
+        satOutput.setTarget (std::clamp (s.outputDb, -24.0, 24.0));
         in.setTarget (dbToGain (p.inputDb));
         out.setTarget (dbToGain (p.outputDb));
         mix.setTarget (std::clamp (p.mix, 0.0, 1.0));
@@ -284,16 +384,22 @@ private:
     // Nagib i oversampling mijenjaju strukturu, pa se izlaz kratko utisa prije promjene.
     void updateDiscreteChanges() noexcept
     {
-        const bool pending = slope != p.slope || stages != p.oversamplingStages;
+        const bool pending = slope != p.slope || stages != p.oversamplingStages
+                          || satType != p.saturation.type || fbMode != p.feedback.mode;
         if (! pending) { duck = std::min (1.0, duck + 4.0 * fadeInc); return; }
         duck = std::max (0.0, duck - 4.0 * fadeInc);
         if (duck > 0.0) return;
         slope = p.slope;
+        satType = p.saturation.type;
+        if (fbMode != p.feedback.mode || stages != p.oversamplingStages) for (auto& l : loops) l.restart();
+        fbMode = p.feedback.mode;
         if (stages != p.oversamplingStages)
         {
             stages = p.oversamplingStages;
             for (auto& o : os) { o.setStages (stages); o.reset(); }
             for (auto& s : slots) s.reset();
+            for (auto& s : saturators) s.reset();
+            toneValid = false;        // petlja zavisi od nove frekvencije uzorkovanja
             updateDc();
         }
     }
@@ -331,6 +437,20 @@ private:
     Sequencer sequencer;
     Transport transport;
     EngineTelemetry meters;
+
+    struct LoopMotion { double gain = 0.0, delay[2] { 100.0, 100.0 }; };
+    FeedbackLoop loops[2];
+    LoopCoeffs loopCoeffs;
+    LoopMotion loopWas, loopNow;
+    FeedbackMode fbMode = FeedbackMode::AfterFilter;
+    bool loopRunning = false, toneValid = false;
+    double lastTone = 0.0, lastFbDrive = 0.0, lastHz = 0.0, lastSpread = 0.0;
+    SaturationStage saturators[2];
+    SaturationStage::Coeffs sat;
+    SaturationType satType = SaturationType::Off;
+    double lastSat[4] { -1.0, 0.0, 0.0, 0.0 };
+    SafetyLimiter limiter;
+    Smoother fbAmount, fbFreq, fbTone, fbDrive, fbMix, fbStereo, satDrive, satCharacter, satTone, satMix, satOutput;
     Smoother cutoff, res, drive, resp, blend, offsetB, respB, routing, in, out, mix, byp;
     Slot slots[2];
     Oversampler os[2];

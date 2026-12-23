@@ -77,13 +77,15 @@ void FilterArchitectEditor::buildSequencerPage()
     selectPattern (0);
 }
 
-void FilterArchitectEditor::showPage (bool sequencer)
+void FilterArchitectEditor::showPage (Page wanted)
 {
-    sequencerShown = sequencer;
-    modulationPage.setVisible (! sequencer);
-    sequencerPage.setVisible (sequencer);
-    modulationTab.setToggleState (! sequencer, dontSendNotification);
-    sequencerTab.setToggleState (sequencer, dontSendNotification);
+    page = wanted;
+    modulationPage.setVisible (page == Page::Modulation);
+    sequencerPage.setVisible (page == Page::Sequencer);
+    drivePage.setVisible (page == Page::Drive);
+    modulationTab.setToggleState (page == Page::Modulation, dontSendNotification);
+    sequencerTab.setToggleState (page == Page::Sequencer, dontSendNotification);
+    driveTab.setToggleState (page == Page::Drive, dontSendNotification);
     repaint();
 }
 
@@ -154,10 +156,10 @@ void FilterArchitectEditor::layoutSequencerPage()
 {
     for (int i = 0; i < fa::dsp::kNumSeqLanes; ++i)
     {
-        laneOn[i].button.setBounds (32, 496 + i * 28, 112, 24);
-        laneEdit[i].setBounds (146, 496 + i * 28, 48, 24);
+        laneOn[i].button.setBounds (32, 496 + i * 25, 112, 24);
+        laneEdit[i].setBounds (146, 496 + i * 25, 48, 24);
     }
-    laneEdit[fa::dsp::kNumSeqLanes].setBounds (32, 668, 162, 26);
+    laneEdit[fa::dsp::kNumSeqLanes].setBounds (32, 676, 162, 26);
 
     const auto knob = [] (Knob& k, int cx, int cy, int d)
     {
@@ -165,7 +167,7 @@ void FilterArchitectEditor::layoutSequencerPage()
         k.label.setBounds (cx - 48, cy - d / 2 - 20, 96, 18);
         k.slider.setBounds (cx - w / 2, cy - d / 2, w, d + 20);
     };
-    knob (laneAmount, 113, 746, 48);
+    knob (laneAmount, 113, 750, 44);
 
     steps.setBounds (206, 496, 560, 208);
     int x = 206;

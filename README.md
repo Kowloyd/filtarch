@@ -1,10 +1,12 @@
 # Filter Architect
 
-Višemodelni filter za muzičku produkciju, C++20 i JUCE 8. Verzija 0.5.0: osam modela filtera, dva filtera paralelno ili serijski, dva LFO-a, modulaciona matrica i sekvencer sa 32 koraka.
+Višemodelni filter za muzičku produkciju, C++20 i JUCE 8. Verzija 0.6.0: osam modela filtera, dva filtera paralelno ili serijski, dva LFO-a, modulaciona matrica, sekvencer sa 32 koraka, feedback i saturacija.
 
 ![Interfejs](Docs/interface.png)
 
 ![Sekvencer](Docs/sequencer.png)
+
+![Feedback i saturacija](Docs/drive.png)
 
 ## Kako do plugina bez instalacije alata
 
