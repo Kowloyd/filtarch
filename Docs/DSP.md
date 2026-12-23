@@ -1,0 +1,32 @@
+# DSP arhitektura
+
+`Source/DSP` ne zavisi od JUCE-a. Obrada ne alocira memoriju, ne zaključava i ne pristupa fajlovima.
+
+## Put signala
+
+Ulaz → pojačanje → oversampling → model A i B → DC blok → mix → decimacija → izlaz → bypass
+
+Mix se računa unutar oversamplinga, pa suhi i filtrirani signal imaju istu fazu putanje. Bypass kasni koliko i obrada.
+
+## Modeli
+
+| Datoteka | Modeli | Jednačina |
+| --- | --- | --- |
+| `FourPoleCascade.h` | Transistor Ladder, Ladder 4012 | dvᵢ/dt = ωc (tanh vᵢ₋₁ − tanh vᵢ) |
+| `FourPoleCascade.h` | Cascade 4072, OTA 3109 | dvᵢ/dt = ωc tanh(vᵢ₋₁ − vᵢ) |
+| `DiodeLadder.h` | Diode Ladder | dv₂/dt = ωc/2 (tanh(v₁ − v₂) − tanh(v₂ − v₃)), stepeni se međusobno opterećuju |
+| `SemStateVariable.h` | State Variable | dva OTA integratora u petlji |
+| `Ms20SallenKey.h` | Sallen-Key 20 | pozitivna petlja sa zasićenjem |
+| `CleanStateVariable.h` | Clean Digital | linearni TPT filter stanja |
+
+## Odluke
+
+- **Petlja bez kašnjenja.** Trapezna integracija, a nelinearni sistem rješava Newtonov postupak. Tako cutoff ostaje tačan i pri brzoj modulaciji.
+- **tanh u svakom stepenu.** Zasićenje samo na ulazu dalo bi drugačije harmonike pri visokom drive-u.
+- **Samooscilacija iz tišine.** Analogni modeli dobijaju šum na oko −140 dBFS. Clean Digital ga nema.
+- **Oversampling.** IIR polupojasni filteri daju 4 do 5 uzoraka latencije, uz fazni pomak blizu 20 kHz.
+- **Nagib zavisi od modela.** MS-20 tip ima LP 12 i HP 6 dB/okt, SEM tip 12 ili 24, kaskade i diodne ljestve 12, 18 ili 24, Clean 12, 24 ili 36.
+- **Diode Ladder.** Samooscilacija počinje pri pojačanju petlje 17 (tranzistorske ljestve: 4). Cutoff je skaliran na frekvenciju rezonance, pa bez rezonance filter zvuči znatno tamnije od ostalih na istom podešavanju.
+- **Nema limitera na izlazu.** Visok ulaz, puna rezonanca i drive mogu preći 0 dBFS.
+
+Konstante u `voicingFor` su zvučni izbor. Nisu izmjerene na hardveru.

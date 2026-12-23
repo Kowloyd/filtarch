@@ -1,0 +1,9 @@
+FILTER ARCHITECT - Windows (64-bit)
+
+1. Zatvori DAW.
+2. Kopiraj cijeli folder "Filter Architect.vst3" u:
+   C:\Program Files\Common Files\VST3
+3. Otvori DAW i pokreni ponovno skeniranje plugina.
+
+"Filter Architect.exe" je samostalna verzija i ne mora se instalirati.
+Ako Windows prikaze upozorenje: More info > Run anyway (program nije potpisan).

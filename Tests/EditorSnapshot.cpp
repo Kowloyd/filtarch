@@ -1,0 +1,18 @@
+// Razvojni alat: crta interfejs u PNG bez hosta. Upotreba: EditorSnapshot izlaz.png [skala] [id=vrijednost ...]
+#include "../Source/PluginEditor.h"
+int main (int argc, char** argv)
+{
+    if (argc < 2) return 2;
+    juce::ScopedJuceInitialiser_GUI init;
+    FilterArchitectProcessor p; p.prepareToPlay (48000, 512);
+    for (int i = 3; i < argc; ++i)
+    {
+        const auto a = juce::StringArray::fromTokens (argv[i], "=", "");
+        if (auto* q = p.state.getParameter (a[0])) q->setValueNotifyingHost (q->convertTo0to1 (a[1].getFloatValue()));
+    }
+    std::unique_ptr<juce::AudioProcessorEditor> ed { p.createEditor() };
+    const float s = argc > 2 ? juce::String (argv[2]).getFloatValue() : 1.0f;
+    const auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, s);
+    juce::File f = juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]); f.deleteFile();
+    juce::FileOutputStream os (f); return juce::PNGImageFormat().writeImageToStream (img, os) ? 0 : 1;
+}

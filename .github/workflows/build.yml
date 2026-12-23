@@ -1,0 +1,69 @@
+name: Build
+# Samo rucno pokretanje: Actions > Build > Run workflow.
+on:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Konfiguracija
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+      - name: Izgradnja
+        run: cmake --build build --config Release --parallel 4
+      - name: Testovi
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Pakovanje
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          $a = "build/FilterArchitect_artefacts/Release"
+          Copy-Item -Recurse "$a/VST3/Filter Architect.vst3" dist
+          Copy-Item "$a/Standalone/Filter Architect.exe" dist
+          Copy-Item Docs/INSTALL-Windows.txt dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FilterArchitect-Windows
+          path: dist
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Konfiguracija (Apple Silicon i Intel)
+        run: cmake -B build -G Xcode "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+      - name: Izgradnja
+        run: cmake --build build --config Release --parallel 3
+      - name: Testovi
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Potpis, provjera arhitektura i pakovanje
+        run: |
+          set -euo pipefail
+          mkdir dist
+          A="build/FilterArchitect_artefacts/Release"
+          cp -R "$A/VST3/Filter Architect.vst3" "$A/AU/Filter Architect.component" "$A/Standalone/Filter Architect.app" dist/
+          for b in dist/*.vst3 dist/*.component dist/*.app; do
+            codesign --force --deep --sign - "$b"
+            codesign --verify --deep --strict "$b"
+            lipo "$b/Contents/MacOS/Filter Architect" -verify_arch arm64 x86_64
+          done
+          cp Docs/INSTALL-macOS.txt dist/
+          # ditto cuva dozvole za izvrsavanje; upload-artifact ih inace gubi.
+          ditto -c -k --norsrc dist FilterArchitect-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FilterArchitect-macOS
+          path: FilterArchitect-macOS.zip
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Zavisnosti
+        run: sudo apt-get update && sudo apt-get install -y ninja-build xvfb libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libgl1-mesa-dev
+      - run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build
+      - run: xvfb-run -a ctest --test-dir build --output-on-failure

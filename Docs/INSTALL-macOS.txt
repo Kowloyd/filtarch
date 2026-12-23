@@ -1,0 +1,12 @@
+FILTER ARCHITECT - macOS 11 ili noviji (Apple Silicon i Intel)
+
+1. Zatvori DAW.
+2. U Finderu izaberi Go > Go to Folder i kopiraj:
+   "Filter Architect.vst3"      u  ~/Library/Audio/Plug-Ins/VST3
+   "Filter Architect.component" u  ~/Library/Audio/Plug-Ins/Components   (Logic, GarageBand)
+3. Plugin nije notarizovan, pa macOS moze da ga blokira. Otvori Terminal i unesi:
+
+   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"Filter Architect.vst3"
+   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/"Filter Architect.component"
+
+4. Otvori DAW i pokreni ponovno skeniranje plugina.
