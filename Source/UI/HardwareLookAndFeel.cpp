@@ -11,6 +11,10 @@ HardwareLookAndFeel::HardwareLookAndFeel()
     setColour (Slider::rotarySliderFillColourId, colours::lamp);
     setColour (Label::textColourId, colours::text);
     setColour (ComboBox::textColourId, colours::text);
+    setColour (TextButton::buttonColourId, colours::knob);
+    setColour (TextButton::buttonOnColourId, colours::edge);
+    setColour (TextButton::textColourOffId, colours::text);
+    setColour (TextButton::textColourOnId, colours::lamp);
     setColour (PopupMenu::backgroundColourId, colours::panel);
     setColour (PopupMenu::textColourId, colours::text);
     setColour (PopupMenu::highlightedBackgroundColourId, colours::edge);

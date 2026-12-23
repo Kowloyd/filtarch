@@ -31,8 +31,22 @@ const StringArray& sourceNames()
 const StringArray& destNames()
 {
     static const StringArray n { "None", "Cutoff", "Resonance", "Drive", "Response", "A/B Morph", "B Offset", "B Response",
-                                 "Mix", "Output", "LFO 1 Rate", "LFO 2 Rate", "LFO 1 Depth", "LFO 2 Depth" };
+                                 "Mix", "Output", "LFO 1 Rate", "LFO 2 Rate", "LFO 1 Depth", "LFO 2 Depth", "Seq Amount" };
     jassert (n.size() == fa::dsp::kNumModDests); return n;
+}
+
+const StringArray& laneNames()
+{
+    static const StringArray n { "Cutoff", "Resonance", "Drive", "Response", "A/B Morph", "Mod Depth" };
+    jassert (n.size() == fa::dsp::kNumSeqLanes); return n;
+}
+namespace id
+{
+String seqLane (int lane, const char* name)
+{
+    static const char* const keys[] { "cutoff", "resonance", "drive", "response", "morph", "mod_depth" };
+    return String ("seq_") + keys[lane] + "_" + name;
+}
 }
 
 AudioProcessorValueTreeState::ParameterLayout createLayout()
@@ -126,6 +140,47 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
         l.add (std::make_unique<AudioParameterFloat> (pid2 (id::mod (i, "amount")), n + "Amount", NormalisableRange<float> (-1, 1), 0.0f, pct));
         l.add (std::make_unique<AudioParameterChoice> (pid2 (id::mod (i, "scale")), n + "Scale", sourceNames(), 0, fixed));
     }
+
+    // Dodato u 0.5.0 (versionHint 3): sekvencer. Koraci nisu parametri, cuvaju se u stanju plugina.
+    const auto pid3 = [] (const String& s) { return ParameterID { s, 3 }; };
+    const NormalisableRange<float> stepRate (0.05f, 50.0f,
+        [] (float a, float b, float t) { return a * std::pow (b / a, t); },
+        [] (float a, float b, float v) { return std::log (v / a) / std::log (b / a); },
+        [] (float a, float b, float v) { return jlimit (a, b, v); });
+    const auto addPercent = [&] (const char* key, const char* name, float def)
+    {
+        l.add (std::make_unique<AudioParameterFloat> (pid3 (id::seq (key)), String ("Seq ") + name, NormalisableRange<float> (0.0f, 1.0f), def, pct));
+    };
+    const auto addSwitch = [&] (const String& key, const String& name, bool def)
+    {
+        l.add (std::make_unique<AudioParameterBool> (pid3 (key), name, def));
+    };
+    addSwitch (id::seq ("run"), "Seq Run", false);
+    addSwitch (id::seq ("sync"), "Seq Sync", true);
+    addSwitch (id::seq ("hold"), "Seq Hold", false);
+    addSwitch (id::seq ("keep"), "Seq Keep Previous", true);
+    addSwitch (id::seqReset, "Seq Reset", false);
+    l.add (std::make_unique<AudioParameterInt> (pid3 (id::seq ("steps")), "Seq Steps", 1, fa::dsp::kMaxSteps, 16));
+    l.add (std::make_unique<AudioParameterInt> (pid3 (id::seq ("loop_start")), "Seq Loop Start", 1, fa::dsp::kMaxSteps, 1));
+    l.add (std::make_unique<AudioParameterInt> (pid3 (id::seq ("loop_end")), "Seq Loop End", 1, fa::dsp::kMaxSteps, fa::dsp::kMaxSteps));
+    l.add (std::make_unique<AudioParameterFloat> (pid3 (id::seq ("rate")), "Seq Rate", stepRate, 4.0f, rate));
+    l.add (std::make_unique<AudioParameterChoice> (pid3 (id::seq ("division")), "Seq Step Length", divisionNames(), 14));
+    l.add (std::make_unique<AudioParameterChoice> (pid3 (id::seq ("direction")), "Seq Direction", StringArray { "Forward", "Reverse", "Ping-Pong", "Random", "Alternate" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (pid3 (id::seq ("transition")), "Seq Transition", StringArray { "Step", "Glide", "Smooth" }, 0));
+    addPercent ("time", "Transition Time", 0.5f);
+    addPercent ("swing", "Swing", 0.0f);
+    addPercent ("gate", "Gate", 1.0f);
+    addPercent ("probability", "Probability", 1.0f);
+    addPercent ("humanize", "Humanize", 0.0f);
+    addPercent ("morph", "A/B Pattern Morph", 0.0f);
+    addPercent ("evolve", "Evolve", 0.0f);
+    addPercent ("amount", "Amount", 1.0f);
+    for (int i = 0; i < fa::dsp::kNumSeqLanes; ++i)
+    {
+        const String n = "Seq " + laneNames()[i];
+        addSwitch (id::seqLane (i, "on"), n + " On", i == 0);
+        l.add (std::make_unique<AudioParameterFloat> (pid3 (id::seqLane (i, "amount")), n + " Amount", NormalisableRange<float> (0.0f, 1.0f), 0.5f, pct));
+    }
     return l;
 }
 
@@ -139,6 +194,15 @@ Reader::Reader (AudioProcessorValueTreeState& s)
     for (int i = 0; i < 2; ++i)
         lfos[i] = { g (id::lfo (i, "rate")), g (id::lfo (i, "depth")), g (id::lfo (i, "glide")), g (id::lfo (i, "phase")),
                     g (id::lfo (i, "shape")), g (id::lfo (i, "sync")), g (id::lfo (i, "division")), g (id::lfo (i, "unipolar")) };
+    const auto q = [&g] (const char* n) { return g (id::seq (n)); };
+    sq = { q ("run"), q ("sync"), q ("hold"), q ("keep"), q ("steps"), q ("loop_start"), q ("loop_end"), q ("rate"), q ("division"),
+           q ("swing"), q ("gate"), q ("probability"), q ("humanize"), q ("direction"), q ("transition"), q ("time"),
+           q ("morph"), q ("evolve"), q ("amount") };
+    for (int i = 0; i < fa::dsp::kNumSeqLanes; ++i)
+    {
+        laneOn[i] = g (id::seqLane (i, "on"));
+        laneAmount[i] = g (id::seqLane (i, "amount"));
+    }
     for (int i = 0; i < fa::dsp::kNumModSlots; ++i)
         slots[i] = { g (id::mod (i, "source")), g (id::mod (i, "dest")), g (id::mod (i, "amount")), g (id::mod (i, "scale")) };
 }
@@ -165,6 +229,18 @@ fa::dsp::EngineParams Reader::read() const noexcept
     {
         const auto& s = slots[n];
         e.mod.slots[(size_t) n] = { (fa::dsp::ModSource) i (s.source), (fa::dsp::ModDest) i (s.dest), f (s.amount), (fa::dsp::ModSource) i (s.scale) };
+    }
+    auto& s = e.seq;
+    s.run = f (sq.run) > 0.5; s.sync = f (sq.sync) > 0.5; s.hold = f (sq.hold) > 0.5; s.keepPrevious = f (sq.keep) > 0.5;
+    s.steps = i (sq.steps); s.loopStart = i (sq.loopStart) - 1; s.loopEnd = i (sq.loopEnd) - 1;
+    s.rateHz = f (sq.rate); s.division = i (sq.division); s.swing = f (sq.swing); s.gate = f (sq.gate);
+    s.probability = f (sq.probability); s.humanize = f (sq.humanize);
+    s.direction = (fa::dsp::SeqDirection) i (sq.direction); s.transition = (fa::dsp::SeqTransition) i (sq.transition);
+    s.transitionTime = f (sq.time); s.morph = f (sq.morph); s.evolve = f (sq.evolve); s.amount = f (sq.amount);
+    for (int n = 0; n < fa::dsp::kNumSeqLanes; ++n)
+    {
+        s.laneOn[(size_t) n] = f (laneOn[n]) > 0.5;
+        s.laneAmount[(size_t) n] = f (laneAmount[n]);
     }
     return e;
 }

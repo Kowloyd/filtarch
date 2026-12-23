@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FilterArchitect VERSION 0.4.0 LANGUAGES C CXX)
+project(FilterArchitect VERSION 0.5.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -28,6 +28,9 @@ if(FA_BUILD_TESTS)
   add_executable(ModulationTests Tests/ModulationTests.cpp)
   target_link_libraries(ModulationTests PRIVATE fa_dsp)
   add_test(NAME ModulationTests COMMAND ModulationTests)
+  add_executable(SequencerTests Tests/SequencerTests.cpp)
+  target_link_libraries(SequencerTests PRIVATE fa_dsp)
+  add_test(NAME SequencerTests COMMAND SequencerTests)
 endif()
 
 if(NOT FA_BUILD_PLUGIN)
@@ -70,10 +73,13 @@ juce_add_plugin(FilterArchitect
 target_sources(FilterArchitect PRIVATE
   Source/PluginProcessor.cpp
   Source/PluginEditor.cpp
+  Source/SequencerPage.cpp
   Source/Parameters/Parameters.cpp
   Source/UI/HardwareLookAndFeel.cpp
   Source/UI/ResponseDisplay.cpp
-  Source/UI/LfoDisplay.cpp)
+  Source/UI/LfoDisplay.cpp
+  Source/UI/SequencerView.cpp
+  Source/Presets/SequenceState.cpp)
 
 target_compile_definitions(FilterArchitect PUBLIC
   JUCE_WEB_BROWSER=0

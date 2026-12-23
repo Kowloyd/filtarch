@@ -32,6 +32,10 @@ Mix se računa unutar oversamplinga, pa suhi i filtrirani signal imaju istu fazu
 - **Audio-rate modulacija.** Matrica se računa za svaki uzorak, a brze promjene se interpoliraju kroz oversampling.
 - **Raspon pri 100 %:** cutoff ±5 oktava, drive ±24 dB, B Offset ±48 polutonova, brzina LFO-a ±4 oktave, izlaz ±12 dB, ostalo cijeli opseg.
 - **Kompenzacija drive-a pada sporo (30 ms).** Trenutna kompenzacija je pri brzoj modulaciji drive-a davala vrhove do +48 dBFS.
+- **Sekvencer je funkcija pozicije**, kao i LFO. Vjerovatnoća, Random smjer, Humanize i Evolve zavise od rednog broja koraka, pa svako renderovanje zvuči isto.
+- **Evolve** polako udaljava svaki korak od zadate vrijednosti. Prvi prolaz je identičan originalu, a novi cilj stiže svakih osam prolaza. Obrazac se ne prepisuje, pa ga Reset vraća.
+- **Uz Sync sekvencer staje sa transportom.** Bez transporta, na primjer u Standalone verziji, radi slobodno na 120 BPM.
+- **Obrazac je niz atomičnih vrijednosti.** Interfejs ga mijenja dok zvuk svira, bez zaključavanja.
 - **Nema limitera na izlazu.** Visok ulaz, puna rezonanca i drive mogu preći 0 dBFS.
 
 Konstante u `voicingFor` su zvučni izbor. Nisu izmjerene na hardveru.

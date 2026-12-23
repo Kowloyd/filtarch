@@ -1,5 +1,6 @@
 #pragma once
 #include "Parameters/Parameters.h"
+#include "Presets/SequenceState.h"
 
 class FilterArchitectProcessor final : public juce::AudioProcessor,
                                        private juce::AudioProcessorValueTreeState::Listener
@@ -33,6 +34,7 @@ public:
     const fa::dsp::EngineTelemetry& telemetry() const noexcept { return engine.telemetry(); }
 
     juce::AudioProcessorValueTreeState state;
+    fa::dsp::SequenceStore sequences[2];      // obrasci A i B
     fa::params::Reader reader;
 
 private:
@@ -42,6 +44,8 @@ private:
 
     fa::dsp::FilterEngine engine;
     fa::dsp::Transport transport;
-    static constexpr int kStateVersion = 2;
+    std::atomic<int> restartRequests { 0 };
+    int restartsDone = 0;                     // samo audio nit
+    static constexpr int kStateVersion = 3;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FilterArchitectProcessor)
 };

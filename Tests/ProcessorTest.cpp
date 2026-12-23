@@ -38,6 +38,14 @@ int main()
         check (std::abs (get (p, id::cutoff) - 432.0f) < 0.1f && get (p, id::routing) < 0.5f && std::abs (get (p, id::mod (3, "amount"))) < 1e-6f, "stari projekat: novi parametri su neutralni");
     }
 
+    {   // Obrasci se cuvaju sa projektom i u fajlu.
+        auto d = p.sequences[0].get(); d[3].value[1] = -0.625f; d[5].active = false; d[7].transition = 3; d[9].probability = 0.25f; p.sequences[1].set (d);
+        MemoryBlock mb; p.getStateInformation (mb); FilterArchitectProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize()); const auto e = q.sequences[1].get();
+        check (std::abs (e[3].value[1] + 0.625f) < 1e-5f && ! e[5].active && e[7].transition == 3 && std::abs (e[9].probability - 0.25f) < 1e-5f, "obrazac B sacuvan u projektu");
+        const TemporaryFile tmp (".faseq"); fa::dsp::SequenceData f; check (fa::presets::savePattern (tmp.getFile(), d) && fa::presets::loadPattern (tmp.getFile(), f) && f[7].transition == 3, "obrazac u fajlu");
+        tmp.getFile().replaceWithText ("nije obrazac"); check (! fa::presets::loadPattern (tmp.getFile(), f) && f[7].transition == 3, "neispravan fajl se odbija");
+    }
+
     Head head; p.setPlayHead (&head); p.setPlayConfigDetails (2, 2, 48000, 512);
     set (p, id::lfo (0, "sync"), 1); set (p, id::lfo (0, "division"), 8); p.prepareToPlay (48000, 512);
     AudioBuffer<float> b (2, 512); MidiBuffer m; double worst = 0;

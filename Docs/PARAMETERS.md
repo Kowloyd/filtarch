@@ -35,8 +35,25 @@ ID-ovi i redoslijed izbora su dio formata sesije. Nakon prvog izdanja se ne mije
 | `lfoN_division` | Division | 8 taktova–1/64, D i T | 1/4 | da |
 | `lfo2_link` | LFO 2 Link | uklj./isklj. | isklj. | da |
 | `modN_source`, `modN_scale` | izvor, skaliranje | Off, LFO 1, LFO 2 | Off (veza 1: LFO 1) | ne |
-| `modN_dest` | odredište | 13 odredišta | None (veza 1: Cutoff) | ne |
+| `modN_dest` | odredište | 14 odredišta | None (veza 1: Cutoff) | ne |
 | `modN_amount` | Amount | ±100 % | 0 % | da |
+
+## Dodato u 0.5.0: sekvencer
+
+| ID | Naziv | Opseg | Početno |
+| --- | --- | --- | --- |
+| `seq_run`, `seq_sync`, `seq_hold`, `seq_keep` | Run, Sync, Hold, Keep Previous | uklj./isklj. | 0, 1, 0, 1 |
+| `seq_reset` | Reset | prelaz na uključeno vraća na prvi korak | isklj. |
+| `seq_steps`, `seq_loop_start`, `seq_loop_end` | Steps, Loop Start, Loop End | 1–32 | 16, 1, 32 |
+| `seq_rate` | Rate | 0.05–50 koraka u sekundi | 4 |
+| `seq_division` | Step Length | kao LFO Division | 1/16 |
+| `seq_direction` | Direction | Forward, Reverse, Ping-Pong, Random, Alternate | Forward |
+| `seq_transition`, `seq_time` | Transition, Transition Time | Step, Glide, Smooth; 0–100 % koraka | Step, 50 % |
+| `seq_swing`, `seq_humanize`, `seq_evolve`, `seq_morph` | Swing, Humanize, Evolve, Pattern Morph | 0–100 % | 0 % |
+| `seq_gate`, `seq_probability`, `seq_amount` | Gate, Probability, Amount | 0–100 % | 100 % |
+| `seq_<traka>_on`, `seq_<traka>_amount` | uključena traka, količina trake | uklj./isklj., 0–100 % | samo Cutoff, 50 % |
+
+Trake: `cutoff`, `resonance`, `drive`, `response`, `morph`, `mod_depth`. Vrijednosti koraka nisu parametri, čuvaju se u stanju plugina.
 
 Podjele za taktove podrazumijevaju 4/4. Izvori i odredišta nisu automatizabilni, pa se liste mogu širiti bez uticaja na stare projekte.
 

@@ -4,6 +4,7 @@
 #include "FilterVoice.h"
 #include "Modulation.h"
 #include "Oversampler.h"
+#include "Sequencer.h"
 #include <atomic>
 #include <initializer_list>
 
@@ -30,12 +31,14 @@ struct EngineParams
     int oversamplingStages = 2; // 1 = 2x, 2 = 4x, 3 = 8x
     bool bypass = false;
     ModulationParams mod;
+    SequencerParams seq;
 };
 
 // Vrijednosti za prikaz. Audio nit pise, interfejs cita.
 struct EngineTelemetry
 {
     std::atomic<float> lfo[2] {}, lfoPhase[2] {}, dest[kNumModDests] {};
+    std::atomic<int> step { -1 };      // korak koji svira, -1 = sekvencer stoji
 };
 
 class FilterEngine
@@ -53,6 +56,7 @@ public:
         for (auto* s : { &cutoff, &res, &drive, &resp, &blend, &offsetB, &respB, &routing, &in, &out, &mix, &byp }) s->snapToTarget();
         for (int slot = 0; slot < 2; ++slot) slots[slot].init (slot == 0 ? p.modelA : p.modelB);
         modulation.prepare (sr, p.mod);
+        sequencer.prepare (sr, p.seq);
         reset();
     }
 
@@ -69,7 +73,9 @@ public:
 
     int latencySamples (int oversamplingStages) const noexcept { return latency[std::clamp (oversamplingStages, 1, 3)]; }
 
-    void setParams (const EngineParams& np) noexcept { p = np; setTargets(); modulation.setParams (p.mod); }
+    void setParams (const EngineParams& np) noexcept { p = np; setTargets(); modulation.setParams (p.mod); sequencer.setParams (p.seq); }
+    void setSequences (const SequenceStore* a, const SequenceStore* b) noexcept { sequencer.setStores (a, b); }
+    void restartSequence() noexcept { sequencer.restart(); }
     void setTransport (const Transport& t) noexcept { transport = t; }
     const EngineTelemetry& telemetry() const noexcept { return meters; }
 
@@ -79,9 +85,10 @@ public:
         numChannels = std::min (numChannels, 2);
         double buf[Oversampler::kMaxFactor];
         modulation.beginBlock (transport);
+        sequencer.beginBlock (transport);
 
         // Dok je Morph moduliran, oba filtera rade stalno; inace bi se B gasio i palio u svakom ciklusu.
-        const bool morphModulated = modulation.isUsed (ModDest::Morph);
+        const bool morphModulated = modulation.isUsed (ModDest::Morph) || sequencer.drives (SeqLane::Morph);
 
         for (int n = 0; n < numSamples; ++n)
         {
@@ -143,7 +150,8 @@ public:
             meters.lfoPhase[i].store ((float) modulation.lfoPhase (i), std::memory_order_relaxed);
         }
         for (int d = 0; d < kNumModDests; ++d)
-            meters.dest[d].store ((float) modulation.sum ((ModDest) d), std::memory_order_relaxed);
+            meters.dest[d].store ((float) (modulation.sum ((ModDest) d) + sequenced ((ModDest) d)), std::memory_order_relaxed);
+        meters.step.store (sequencer.currentStep(), std::memory_order_relaxed);
     }
 
 private:
@@ -173,11 +181,24 @@ private:
         return std::abs (db) > 0.0 ? dbToGain (db) : 1.0;
     }
 
+    // Doprinos sekvencera, u jedinicama odredista.
+    double sequenced (ModDest d) const noexcept
+    {
+        const auto lane = [this, d] (SeqLane l) { return sequencer.value (l) * kModRange[(size_t) d]; };
+        if (d == ModDest::Cutoff)    return lane (SeqLane::Cutoff);
+        if (d == ModDest::Resonance) return lane (SeqLane::Resonance);
+        if (d == ModDest::Drive)     return lane (SeqLane::Drive);
+        if (d == ModDest::Response)  return lane (SeqLane::Response);
+        if (d == ModDest::Morph)     return lane (SeqLane::Morph);
+        return 0.0;
+    }
+
     Controls nextControls() noexcept
     {
         constexpr double kOctPerDb = 0.16609640474436813;   // log2 (10) / 20
-        const auto& s = modulation.next();
-        const auto m = [&s] (ModDest d) { return s[(size_t) d]; };
+        const auto& q = sequencer.next (modulation.sum (ModDest::SeqAmount));
+        const auto& s = modulation.next (1.0 + q[(size_t) SeqLane::ModDepth]);
+        const auto m = [this, &s] (ModDest d) { return s[(size_t) d] + sequenced (d); };
         Controls c;
         c.cutoff    = std::clamp (cutoff.next() + m (ModDest::Cutoff), kMinCutoffLog2, kMaxCutoffLog2);
         c.res       = std::clamp (res.next() + m (ModDest::Resonance), 0.0, 1.0);
@@ -307,6 +328,7 @@ private:
     bool previousValid = false;
     double levelLog2 = 0.0, levelRelease = 0.001;
     ModulationEngine modulation;
+    Sequencer sequencer;
     Transport transport;
     EngineTelemetry meters;
     Smoother cutoff, res, drive, resp, blend, offsetB, respB, routing, in, out, mix, byp;

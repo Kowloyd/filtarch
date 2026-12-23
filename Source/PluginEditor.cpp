@@ -9,11 +9,12 @@ namespace col = fa::ui::colours;
 namespace
 {
 const Rectangle<int> kSetup { 20, 60, 226, 372 }, kFilter { 258, 60, 872, 372 },
-                     kLfo[2] { { 20, 444, 276, 316 }, { 308, 444, 276, 316 } }, kMatrix { 596, 444, 534, 316 };
-constexpr int kRowY = 502, kRowH = 31;
+                     kLfo[2] { { 20, 484, 276, 316 }, { 308, 484, 276, 316 } }, kMatrix { 596, 484, 534, 316 },
+                     kSequencer { 20, 484, 1110, 316 };
+constexpr int kRowY = 542, kRowH = 31;
 }
 
-FilterArchitectEditor::FilterArchitectEditor (FilterArchitectProcessor& p) : AudioProcessorEditor (p), proc (p)
+FilterArchitectEditor::FilterArchitectEditor (FilterArchitectProcessor& p) : AudioProcessorEditor (p), proc (p), steps (p.sequences)
 {
     setLookAndFeel (&lnf);
     addAndMakeVisible (content);
@@ -37,10 +38,20 @@ FilterArchitectEditor::FilterArchitectEditor (FilterArchitectProcessor& p) : Aud
     addKnob (mix, id::mix, "Mix", "Dry and filtered balance");
     resonance.slider.setColour (Slider::rotarySliderFillColourId, col::terracotta);
 
+    for (auto* page : { &modulationPage, &sequencerPage })
+    {
+        content.addChildComponent (page);
+        page->setInterceptsMouseClicks (false, true);
+    }
+    for (auto* tab : { &modulationTab, &sequencerTab }) content.addAndMakeVisible (tab);
+    modulationTab.onClick = [this] { showPage (false); };
+    sequencerTab.onClick  = [this] { showPage (true); };
+
+    host = &modulationPage;
     for (int i = 0; i < 2; ++i)
     {
         auto& l = lfos[i];
-        content.addAndMakeVisible (l.display);
+        host->addAndMakeVisible (l.display);
         addChoice (l.shape, id::lfo (i, "shape"), "Shape", "Waveform");
         addChoice (l.division, id::lfo (i, "division"), "Division", "Cycle length when Sync is on. D = dotted, T = triplet");
         addToggle (l.sync, id::lfo (i, "sync"), "Sync", "Lock to the host tempo and song position");
@@ -63,20 +74,24 @@ FilterArchitectEditor::FilterArchitectEditor (FilterArchitectProcessor& p) : Aud
         r.amount.setTitle (n + "amount");
         r.amount.setTooltip ("Amount and direction. Double-click for zero");
         r.amount.setColour (Slider::textBoxTextColourId, col::text);
-        content.addAndMakeVisible (r.amount);
+        host->addAndMakeVisible (r.amount);
         r.attachment = std::make_unique<State::SliderAttachment> (proc.state, id::mod (i, "amount"), r.amount);
         r.amount.setDoubleClickReturnValue (true, 0.0);
     }
+
+    buildSequencerPage();
+    host = &content;
 
     slopeNote.setFont (FontOptions (13.0f));
     slopeNote.setColour (Label::textColourId, col::quiet);
     content.addAndMakeVisible (slopeNote);
     addToggle (bypass, id::bypass, "Bypass", "Pass the input through unchanged");
 
+    showPage (false);
     sendLookAndFeelChange();   // kontrole su nastale prije nego sto su dobile izgled
 
     setResizable (true, true);
-    setResizeLimits (862, 585, 2300, 1560);
+    setResizeLimits (862, 615, 2300, 1640);
     getConstrainer()->setFixedAspectRatio ((double) kW / kH);
     setSize (kW, kH);
     timerCallback();
@@ -93,8 +108,8 @@ void FilterArchitectEditor::addKnob (Knob& k, const String& pid, const String& n
     k.label.setText (name, dontSendNotification);
     k.label.setJustificationType (Justification::centred);
     k.label.setFont (FontOptions (14.0f));
-    content.addAndMakeVisible (k.slider);
-    content.addAndMakeVisible (k.label);
+    host->addAndMakeVisible (k.slider);
+    host->addAndMakeVisible (k.label);
     k.attachment = std::make_unique<State::SliderAttachment> (proc.state, pid, k.slider);
     k.param = proc.state.getParameter (pid);
     k.slider.setDoubleClickReturnValue (true, k.param->convertFrom0to1 (k.param->getDefaultValue()));
@@ -108,8 +123,8 @@ void FilterArchitectEditor::addChoice (Choice& c, const String& pid, const Strin
     c.label.setText (name, dontSendNotification);
     c.label.setFont (FontOptions (14.0f));
     c.label.setColour (Label::textColourId, col::quiet);
-    content.addAndMakeVisible (c.box);
-    content.addAndMakeVisible (c.label);
+    host->addAndMakeVisible (c.box);
+    host->addAndMakeVisible (c.label);
     c.attachment = std::make_unique<State::ComboBoxAttachment> (proc.state, pid, c.box);
 }
 
@@ -117,7 +132,7 @@ void FilterArchitectEditor::addToggle (Toggle& t, const String& pid, const Strin
 {
     t.button.setButtonText (name);
     t.button.setTooltip (tip);
-    content.addAndMakeVisible (t.button);
+    host->addAndMakeVisible (t.button);
     t.attachment = std::make_unique<State::ButtonAttachment> (proc.state, pid, t.button);
 }
 
@@ -127,6 +142,9 @@ void FilterArchitectEditor::showModulation (Knob& k, ModDest d, const fa::dsp::E
     bool routed = false;
     for (const auto& s : p.mod.slots)
         routed = routed || (s.dest == d && s.source != fa::dsp::ModSource::None && std::abs (s.amount) > 0.0);
+    static constexpr ModDest laneTargets[] { ModDest::Cutoff, ModDest::Resonance, ModDest::Drive, ModDest::Response, ModDest::Morph };
+    for (size_t l = 0; l < std::size (laneTargets); ++l)
+        routed = routed || (p.seq.run && p.seq.laneOn[l] && laneTargets[l] == d);
 
     auto& props = k.slider.getProperties();
     if (! routed)
@@ -164,15 +182,20 @@ void FilterArchitectEditor::timerCallback()
     showModulation (output, ModDest::Output, p);
     showModulation (lfos[0].rate, ModDest::Lfo1Rate, p);   showModulation (lfos[1].rate, ModDest::Lfo2Rate, p);
     showModulation (lfos[0].depth, ModDest::Lfo1Depth, p); showModulation (lfos[1].depth, ModDest::Lfo2Depth, p);
+    showModulation (seqAmount, ModDest::SeqAmount, p);
     display.setLiveCutoff (cutoff.slider.getProperties().contains ("mod")
                                ? cutoff.param->convertFrom0to1 ((float) cutoff.slider.getProperties()["mod"]) : 0.0f);
+
+    steps.setPlayback (t.step.load (std::memory_order_relaxed), p.seq.steps, p.seq.loopStart, p.seq.loopEnd);
+    seqRate.slider.setEnabled (! p.seq.sync);    seqRate.slider.setAlpha (p.seq.sync ? 0.4f : 1.0f);
+    seqDivision.box.setEnabled (p.seq.sync);     seqDivision.box.setAlpha (p.seq.sync ? 1.0f : 0.4f);
 
     for (int i = 0; i < fa::dsp::kNumModSlots; ++i)
     {
         const auto& s = p.mod.slots[(size_t) i];
         const bool on = s.source != fa::dsp::ModSource::None && s.dest != ModDest::None;
         const float v = on && std::abs (s.amount) > 0.0 ? 0.25f + 0.75f * std::abs (t.lfo[(int) s.source - 1].load (std::memory_order_relaxed)) : 0.0f;
-        if (std::abs (v - rows[i].activity) > 0.02f)
+        if (! sequencerShown && std::abs (v - rows[i].activity) > 0.02f)
         {
             rows[i].activity = v;
             const float k = (float) getWidth() / kW;
@@ -197,26 +220,31 @@ void FilterArchitectEditor::paint (Graphics& g)
 {
     g.fillAll (col::background);
     g.addTransform (AffineTransform::scale ((float) getWidth() / kW));
-    for (const auto& b : { kSetup, kFilter, kLfo[0], kLfo[1], kMatrix })
+    const auto panel = [&g] (const Rectangle<int>& b)
     {
         const auto r = b.toFloat();
         g.setColour (col::panel); g.fillRoundedRectangle (r, 5.0f);
         g.setColour (col::edge);  g.drawRoundedRectangle (r.reduced (0.5f), 5.0f, 1.0f);
-    }
+    };
+    panel (kSetup); panel (kFilter);
     g.setColour (col::text);
     g.setFont (FontOptions (24.0f, Font::bold));
     g.drawText ("Filter Architect", 22, 14, 400, 34, Justification::centredLeft);
+    if (sequencerShown) { panel (kSequencer); return; }
+
+    panel (kLfo[0]); panel (kLfo[1]); panel (kMatrix);
+    g.setColour (col::text);
     g.setFont (FontOptions (16.0f, Font::bold));
-    g.drawText ("LFO 1", kLfo[0].getX() + 14, 452, 80, 22, Justification::centredLeft);
-    g.drawText ("LFO 2", kLfo[1].getX() + 14, 452, 80, 22, Justification::centredLeft);
-    g.drawText ("Modulation", kMatrix.getX() + 14, 452, 120, 22, Justification::centredLeft);
+    g.drawText ("LFO 1", kLfo[0].getX() + 14, 492, 80, 22, Justification::centredLeft);
+    g.drawText ("LFO 2", kLfo[1].getX() + 14, 492, 80, 22, Justification::centredLeft);
+    g.drawText ("Modulation", kMatrix.getX() + 14, 492, 120, 22, Justification::centredLeft);
 
     g.setFont (FontOptions (13.0f));
     g.setColour (col::quiet);
-    g.drawText ("Source", 612, 478, 90, 18, Justification::centredLeft);
-    g.drawText ("Destination", 750, 478, 100, 18, Justification::centredLeft);
-    g.drawText ("Amount", 892, 478, 100, 18, Justification::centredLeft);
-    g.drawText ("Scale by", 1024, 478, 90, 18, Justification::centredLeft);
+    g.drawText ("Source", 612, 518, 90, 18, Justification::centredLeft);
+    g.drawText ("Destination", 750, 518, 100, 18, Justification::centredLeft);
+    g.drawText ("Amount", 892, 518, 100, 18, Justification::centredLeft);
+    g.drawText ("Scale by", 1024, 518, 90, 18, Justification::centredLeft);
 
     for (int i = 0; i < fa::dsp::kNumModSlots; ++i)
     {
@@ -230,6 +258,10 @@ void FilterArchitectEditor::resized()
 {
     content.setTransform (AffineTransform::scale ((float) getWidth() / kW));
     content.setBounds (0, 0, kW, kH);
+    for (auto* page : { &modulationPage, &sequencerPage }) page->setBounds (0, 0, kW, kH);
+    modulationTab.setBounds (20, 444, 120, 30);
+    sequencerTab.setBounds (146, 444, 120, 30);
+    layoutSequencerPage();
     bypass.button.setBounds (1040, 18, 96, 26);
 
     const auto choice = [] (Choice& c, int x, int y, int w) { c.label.setBounds (x - 4, y, w, 18); c.box.setBounds (x, y + 19, w, 28); };
@@ -253,14 +285,14 @@ void FilterArchitectEditor::resized()
     {
         auto& l = lfos[i];
         const int x = kLfo[i].getX() + 14;
-        l.sync.button.setBounds (x + 60, 452, 62, 22);
-        l.unipolar.button.setBounds (x + 126, 452, 82, 22);
-        l.display.setBounds (x, 480, 248, 84);
-        choice (l.shape, x, 570, 136); choice (l.division, x + 146, 570, 102);
+        l.sync.button.setBounds (x + 60, 492, 62, 22);
+        l.unipolar.button.setBounds (x + 126, 492, 82, 22);
+        l.display.setBounds (x, 520, 248, 84);
+        choice (l.shape, x, 610, 136); choice (l.division, x + 146, 610, 102);
         int cx = x + 31;
-        for (auto* k : { &l.rate, &l.depth, &l.glide, &l.phase }) { knob (*k, cx, 684, 52); cx += 62; }
+        for (auto* k : { &l.rate, &l.depth, &l.glide, &l.phase }) { knob (*k, cx, 724, 52); cx += 62; }
     }
-    lfo2Link.button.setBounds (kLfo[1].getX() + 14, 732, 100, 22);
+    lfo2Link.button.setBounds (kLfo[1].getX() + 14, 772, 100, 22);
 
     for (int i = 0; i < fa::dsp::kNumModSlots; ++i)
     {

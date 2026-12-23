@@ -18,6 +18,7 @@ struct Transport
     bool   playing = false;
     double bpm = 120.0;
     double ppq = 0.0;      // pozicija prvog uzorka bloka, u cetvrtinama
+    bool   available = false;   // host salje poziciju
 };
 
 struct LfoParams

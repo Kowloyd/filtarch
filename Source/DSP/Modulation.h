@@ -10,12 +10,12 @@ enum class ModSource { None, Lfo1, Lfo2 };
 constexpr int kNumModSources = 3;
 
 enum class ModDest { None, Cutoff, Resonance, Drive, Response, Morph, OffsetB, ResponseB, Mix, Output,
-                     Lfo1Rate, Lfo2Rate, Lfo1Depth, Lfo2Depth };
-constexpr int kNumModDests = 14;
+                     Lfo1Rate, Lfo2Rate, Lfo1Depth, Lfo2Depth, SeqAmount };
+constexpr int kNumModDests = 15;
 constexpr int kNumModSlots = 8;
 
 // Raspon odredista pri kolicini od 100 %.
-constexpr double kModRange[kNumModDests] { 0, 5 /*okt*/, 1, 24 /*dB*/, 3, 1, 48 /*polutona*/, 3, 1, 12 /*dB*/, 4 /*okt*/, 4, 1, 1 };
+constexpr double kModRange[kNumModDests] { 0, 5 /*okt*/, 1, 24 /*dB*/, 3, 1, 48 /*polutona*/, 3, 1, 12 /*dB*/, 4 /*okt*/, 4, 1, 1, 1 };
 
 struct ModSlot
 {
@@ -66,7 +66,8 @@ public:
     }
 
     // Jedan uzorak osnovne frekvencije. Vraca zbir po odredistu u njegovim jedinicama.
-    const std::array<double, kNumModDests>& next() noexcept
+    // depthScale: traka Mod Depth u sekvenceru, 1 = bez promjene.
+    const std::array<double, kNumModDests>& next (double depthScale = 1.0) noexcept
     {
         const auto at = [this] (ModDest d) { return sums[(size_t) d]; };
         const double l1 = lfo1.next (at (ModDest::Lfo1Rate), at (ModDest::Lfo1Depth));
@@ -86,7 +87,7 @@ public:
             if (! same && std::abs (a) < 1.0e-4) { r = want; continue; }
             if (r.source == ModSource::None || r.dest == ModDest::None) { if (! same) r = want; continue; }
 
-            double v = values[(size_t) r.source] * a;
+            double v = values[(size_t) r.source] * a * depthScale;
             if (r.scale != ModSource::None)
             {
                 const double s = values[(size_t) r.scale];

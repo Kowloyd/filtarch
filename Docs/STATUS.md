@@ -1,6 +1,17 @@
-# Status funkcija (0.4.0)
+# Status funkcija (0.5.0, u razvoju)
 
-## Završeno i testirano (Linux x64)
+## Napisano, NIJE kompajlirano
+
+Kod sekvencera je napisan bez kompajliranja. Provjerena je samo logika redoslijeda, prelaza, vjerovatnoće i Evolve funkcije, u posebnom Python modelu. Testovi su napisani, ali nisu pokrenuti.
+
+- Sekvencer: 1–32 koraka, petlja, 5 smjerova, swing, gate, vjerovatnoća, humanize, hold, reset
+- 6 traka: Cutoff, Resonance, Drive, Response, A/B Morph, Mod Depth
+- Prelazi Step, Glide i Smooth, globalno ili po koraku
+- Dva obrasca sa Pattern Morph, Randomize, Mutate, Evolve
+- Obrasci u projektu i u `.faseq` fajlovima
+- Stranica sekvencera u interfejsu
+
+## Završeno i testirano u 0.4.0 (Linux x64)
 
 - 8 modela filtera, kontinuiran LP/Notch/HP/BP odziv za svaki filter posebno
 - Dva filtera paralelno ili serijski, sa razmakom B Offset do ±48 polutonova
@@ -20,7 +31,6 @@
 
 ## Nije započeto
 
-- Sekvencer
 - Feedback modul, poseban saturation modul, spektralni procesor, generativni sistem, stereo modul
 - Key tracking, MIDI learn, preseti, Classic i Experimental prikaz
 
@@ -28,4 +38,5 @@
 
 - LFO nema posebnu kontrolu Output Level: radila bi isto što i Depth.
 - Polaritet veze je predznak količine (Amount).
-- Odredišta Spectral Position, Feedback, Stereo Width i Sequencer Amount pojaviće se zajedno sa svojim modulima.
+- Odredišta Spectral Position, Feedback i Stereo Width pojaviće se zajedno sa svojim modulima.
+- Sekvencer nema traku Feedback dok ne postoji feedback modul. Umjesto nje je zasad traka Response.
