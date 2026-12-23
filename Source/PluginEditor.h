@@ -14,11 +14,12 @@ public:
     ~FilterArchitectEditor() override;
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
     void refresh() { timerCallback(); }
-    void openPage (int index) { showPage ((Page) juce::jlimit (0, 3, index)); }
+    void openPage (int index) { showPage ((Page) juce::jlimit (0, 4, index)); }
 
 private:
-    enum class Page { Modulation, Sequencer, Drive, Spectral };
+    enum class Page { Modulation, Sequencer, Drive, Spectral, Motion };
     using State = juce::AudioProcessorValueTreeState;
     static constexpr int kW = 1150, kH = 820;
 
@@ -65,6 +66,8 @@ private:
     void layoutDrivePage();
     void buildSpectralPage();
     void layoutSpectralPage();
+    void buildMotionPage();
+    void layoutMotionPage();
     void selectLane (int lane);
     void selectPattern (int index);
     void changePattern (bool mutate);
@@ -75,7 +78,7 @@ private:
     FilterArchitectProcessor& proc;
     fa::ui::HardwareLookAndFeel lnf;
     juce::Component content;      // logicka velicina 1150 x 820, skalira se sa prozorom
-    juce::Component modulationPage, sequencerPage, drivePage, spectralPage;
+    juce::Component modulationPage, sequencerPage, drivePage, spectralPage, motionPage;
     juce::Component* host = &content;                  // gdje add* funkcije stavljaju kontrole
     fa::ui::ResponseDisplay display;
     Knob cutoff, resonance, drive, response, blend, offsetB, responseB, input, output, mix;
@@ -84,7 +87,7 @@ private:
     Toggle lfo2Link, bypass;
     MatrixRow rows[fa::dsp::kNumModSlots];
     juce::TextButton modulationTab { "Modulation" }, sequencerTab { "Sequencer" }, driveTab { "Feedback & Drive" },
-                     spectralTab { "Spectral" };
+                     spectralTab { "Spectral" }, motionTab { "Stereo & Motion" };
 
     // Stranica sekvencera
     fa::ui::SequencerView steps;
@@ -112,6 +115,14 @@ private:
     Knob specPosition, specFocus, specResonance, specShift, specDeform, specMix;
     juce::Label specNote;
 
+    // Stranica stereo, generativno i Randomize
+    Choice stMode;
+    Knob stWidth, stMono, lfoStereo[2], genDrift, genRate, genChance, genEvolve, genTime, genLimit, rndIntensity, rndRange;
+    Toggle genOn[fa::dsp::kNumGenTargets], rndGroup[fa::presets::kNumRandomGroups];
+    juce::TextButton genRestart { "Restart" }, randomAll { "Randomize all" }, randomSelected { "Randomize selected" }, randomUndo { "Undo" };
+    juce::Label lockHint;
+
+    std::vector<juce::Slider*> knobs;         // za oznaku zakljucavanja
     juce::Label slopeNote;
     juce::TooltipWindow tooltips { this, 600 };
     fa::dsp::EngineParams shown;

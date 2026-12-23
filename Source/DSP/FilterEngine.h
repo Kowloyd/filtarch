@@ -3,12 +3,14 @@
 // Ne zavisi od JUCE-a. prepare() alocira i zove se van audio niti; process() ne alocira i ne zakljucava.
 #include "FeedbackEngine.h"
 #include "FilterVoice.h"
+#include "GenerativeEngine.h"
 #include "Modulation.h"
 #include "Oversampler.h"
 #include "SafetyLimiter.h"
 #include "SaturationEngine.h"
 #include "Sequencer.h"
 #include "SpectralProcessor.h"
+#include "StereoEngine.h"
 #include <atomic>
 #include <initializer_list>
 
@@ -39,6 +41,8 @@ struct EngineParams
     FeedbackParams feedback;
     SaturationParams saturation;
     SpectralParams spectral;
+    StereoParams stereo;
+    GenerativeParams generative;
     bool limiter = true;
 };
 
@@ -58,17 +62,19 @@ public:
         sr = sampleRate;
         for (int i = 1; i <= 3; ++i) latency[i] = Oversampler::latencyFor (i);
         for (auto* s : { &cutoff, &res, &drive, &resp, &blend, &offsetB, &respB, &routing, &fbAmount, &fbFreq, &fbTone, &fbDrive, &fbMix, &fbStereo,
-                        &satDrive, &satCharacter, &satTone, &satMix, &satOutput, &specMix, &in, &out, &mix, &byp }) s->prepare (sr, 8.0);
+                        &satDrive, &satCharacter, &satTone, &satMix, &satOutput, &specMix, &width, &monoBelow, &in, &out, &mix, &byp }) s->prepare (sr, 8.0);
         fadeInc = 1.0 / (0.020 * sr);
         levelRelease = 1.0 - std::exp (-1.0 / (0.030 * sr));
         p = initial;
         setTargets();
         for (auto* s : { &cutoff, &res, &drive, &resp, &blend, &offsetB, &respB, &routing, &fbAmount, &fbFreq, &fbTone, &fbDrive, &fbMix, &fbStereo,
-                        &satDrive, &satCharacter, &satTone, &satMix, &satOutput, &specMix, &in, &out, &mix, &byp }) s->snapToTarget();
+                        &satDrive, &satCharacter, &satTone, &satMix, &satOutput, &specMix, &width, &monoBelow, &in, &out, &mix, &byp }) s->snapToTarget();
         for (int slot = 0; slot < 2; ++slot) slots[slot].init (slot == 0 ? p.modelA : p.modelB);
         modulation.prepare (sr, p.mod);
         sequencer.prepare (sr, p.seq);
         limiter.prepare (sr);
+        stereoEngine.prepare (sr);
+        generative.setParams (p.generative); generative.prepare (sr);
         for (auto& l : loops) l.prepare (sr * Oversampler::kMaxFactor);
         spectral.prepare (sr);
         for (auto* set : { &bypassDelay, &filterDelay, &inputDelay })
@@ -82,13 +88,15 @@ public:
         for (auto& l : loops) l.reset();
         for (auto& s : saturators) s.reset();
         limiter.reset();
+        stereoEngine.reset();
+        stereoMode = p.stereo.mode;
         satType = p.saturation.type; fbMode = p.feedback.mode;
         toneValid = false;
         for (auto& d : bypassDelay) d.reset();
         slope = p.slope; stages = p.oversamplingStages; duck = 1.0;
         resetSpectralPath();
         if (specOn) duck = 0.0; else silence = 0;
-        slotBActive = false; previousValid = false; levelLog2 = 0.0;
+        slotBActive = false; previousValid = false; levelLog2[0] = levelLog2[1] = 0.0;
         updateDc();
     }
 
@@ -100,7 +108,8 @@ public:
     }
     const SpectrumTelemetry& spectrum() const noexcept { return spectral.spectrum(); }
 
-    void setParams (const EngineParams& np) noexcept { p = np; setTargets(); modulation.setParams (p.mod); sequencer.setParams (p.seq); }
+    void setParams (const EngineParams& np) noexcept { p = np; setTargets(); modulation.setParams (p.mod); sequencer.setParams (p.seq); generative.setParams (p.generative); }
+    void restartGenerative() noexcept { generative.restart(); }
     void setSequences (const SequenceStore* a, const SequenceStore* b) noexcept { sequencer.setStores (a, b); }
     void restartSequence() noexcept { sequencer.restart(); }
     void setTransport (const Transport& t) noexcept { transport = t; }
@@ -113,9 +122,10 @@ public:
         double buf[Oversampler::kMaxFactor];
         modulation.beginBlock (transport);
         sequencer.beginBlock (transport);
+        generative.beginBlock (transport, numSamples);
 
         // Dok je Morph moduliran, oba filtera rade stalno; inace bi se B gasio i palio u svakom ciklusu.
-        const bool morphModulated = modulation.isUsed (ModDest::Morph) || sequencer.drives (SeqLane::Morph);
+        const bool morphModulated = modulation.isUsed (ModDest::Morph) || sequencer.drives (SeqLane::Morph) || drifts (ModDest::Morph);
 
         for (int n = 0; n < numSamples; ++n)
         {
@@ -123,15 +133,17 @@ public:
             slots[1].request (p.modelB);
             updateDiscreteChanges();
 
-            const Controls now = nextControls();
-            if (! previousValid) { previous = now; previousValid = true; }
+            Controls now[2];
+            nextControls (now);
+            if (! previousValid) { previous[0] = now[0]; previous[1] = now[1]; previousValid = true; }
             const double gi = in.next();
             const double go = out.next() * duck * modGain (ModDest::Output);
             const double m = std::clamp (mix.next() + modulation.sum (ModDest::Mix), 0.0, 1.0), by = byp.next();
 
-            const double serial = now.serial;
-            const bool runB = now.blend > 0.0 || previous.blend > 0.0 || morphModulated;
-            const bool runA = now.blend < 1.0 || previous.blend < 1.0 || serial > 0.0 || morphModulated;
+            const double serial = now[0].serial;
+            const auto anyBlend = [&] (auto&& test) { return test (now[0].blend) || test (now[1].blend) || test (previous[0].blend) || test (previous[1].blend); };
+            const bool runB = anyBlend ([] (double v) { return v > 0.0; }) || morphModulated;
+            const bool runA = anyBlend ([] (double v) { return v < 1.0; }) || serial > 0.0 || morphModulated;
             if (runB && ! slotBActive) slots[1].reset();
             slotBActive = runB;
 
@@ -144,19 +156,26 @@ public:
             const double sm = std::clamp (specMix.next() + modulation.sum (ModDest::SpecMix), 0.0, 1.0);
 
             // Brze promjene (audio-rate modulacija) interpoliraju se za svaki uzorak oversamplinga.
-            const bool fast = now.differsFrom (previous);
-            if (! fast) applyControls (now, osr, 0, numChannels, runA, runB);
+            const bool fast[2] { now[0].differsFrom (previous[0]), now[1].differsFrom (previous[1]) };
+
+            // Mid/Side: kanal 0 postaje sredina, kanal 1 strana. Neobradjeni dio ide samo kroz suhu putanju.
+            const bool split = numChannels == 2 && stereoMode != StereoMode::Stereo;
+            const double mixes[2] { split && stereoMode == StereoMode::SideOnly ? 0.0 : m, split && stereoMode == StereoMode::MidOnly ? 0.0 : m };
+            double raws[2] {};
+            for (int c = 0; c < numChannels; ++c) raws[c] = std::isfinite (ch[c][n]) ? (double) ch[c][n] : 0.0;
+            const double feeds[2] { split ? 0.5 * (raws[0] + raws[1]) : raws[0], split ? 0.5 * (raws[0] - raws[1]) : raws[1] };
 
             for (int c = 0; c < numChannels; ++c)
             {
-                const double raw = std::isfinite (ch[c][n]) ? (double) ch[c][n] : 0.0;
-                os[c].up (raw * gi, buf);
-                double b = now.blend;
+                const double raw = raws[c], feed = feeds[c];
+                if (! fast[c]) applyControls (now[c], osr, c, c + 1, runA, runB);
+                os[c].up (feed * gi, buf);
+                double b = now[c].blend;
                 for (int i = 0; i < factor; ++i)
                 {
-                    if (fast)
+                    if (fast[c])
                     {
-                        const Controls step = Controls::lerp (previous, now, (double) (i + 1) / factor);
+                        const Controls step = Controls::lerp (previous[c], now[c], (double) (i + 1) / factor);
                         applyControls (step, osr, c, c + 1, runA, runB);
                         b = step.blend;
                     }
@@ -180,13 +199,16 @@ public:
                     if (around) loops[c].write (wet);
                     if (specOn) { buf[i] = wet; continue; }        // ostatak lanca je iza FFT-a
                     wet = blockDc (c, wet);
-                    buf[i] = x + m * (wet - x);
+                    buf[i] = x + mixes[c] * (wet - x);
                 }
                 processed[c] = os[c].down (buf);
-                if (specOn) { inputOs[c].up (raw * gi, buf); side[c] = inputOs[c].down (buf); }
+                if (specOn) { inputOs[c].up (feed * gi, buf); side[c] = inputOs[c].down (buf); }
                 thru[c] = bypassDelay[c].process (raw, totalLatency);
             }
-            if (specOn) spectralPath (processed, side, numChannels, m, sm, around);
+            if (specOn) spectralPath (processed, side, numChannels, mixes, sm, around);
+            if (split) { const double mid = processed[0], sideways = processed[1]; processed[0] = mid + sideways; processed[1] = mid - sideways; }
+            const double wide = std::clamp (width.next() + modulation.sum (ModDest::StereoWidth), 0.0, 2.0), mono = monoBelow.next();
+            if (numChannels == 2) stereoEngine.process (processed[0], processed[1], wide, mono);
             for (auto& y : processed) y *= go;
 
             const double safe = p.limiter ? limiter.gainFor (std::max (std::abs (processed[0]), std::abs (processed[1]))) : 1.0;
@@ -195,7 +217,7 @@ public:
                 const double y = processed[c] * safe;
                 ch[c][n] = (float) (by >= 1.0 ? thru[c] : y + by * (thru[c] - y));
             }
-            previous = now;
+            previous[0] = now[0]; previous[1] = now[1];
             for (auto& s : slots) s.advance (fadeInc);
         }
 
@@ -250,32 +272,50 @@ private:
         return 0.0;
     }
 
-    Controls nextControls() noexcept
+    bool drifts (ModDest d) const noexcept
+    {
+        const auto& g = p.generative;
+        if (g.drift <= 0.0 && g.evolve <= 0.0) return false;
+        for (int i = 0; i < kNumGenTargets; ++i) if (kGenTargets[i] == d && g.on[(size_t) i]) return true;
+        return false;
+    }
+
+    void nextControls (Controls* result) noexcept
+    {
+        const auto& q = sequencer.next (modulation.sum (ModDest::SeqAmount));
+        const auto& s = modulation.next (1.0 + q[(size_t) SeqLane::ModDepth], &generative.next());
+        for (auto* k : { &cutoff, &res, &drive, &resp, &offsetB, &respB, &blend, &routing }) k->next();
+        result[0] = controlsFrom (s, 0);
+        // Desni kanal se razlikuje samo kad LFO ima stereo pomak.
+        if (modulation.isStereo()) result[1] = controlsFrom (modulation.rightSums(), 1);
+        else                       { result[1] = result[0]; levelLog2[1] = levelLog2[0]; }
+    }
+
+    Controls controlsFrom (const std::array<double, kNumModDests>& s, int channel) noexcept
     {
         constexpr double kOctPerDb = 0.16609640474436813;   // log2 (10) / 20
-        const auto& q = sequencer.next (modulation.sum (ModDest::SeqAmount));
-        const auto& s = modulation.next (1.0 + q[(size_t) SeqLane::ModDepth]);
         const auto m = [this, &s] (ModDest d) { return s[(size_t) d] + sequenced (d); };
         Controls c;
-        c.cutoff    = std::clamp (cutoff.next() + m (ModDest::Cutoff), kMinCutoffLog2, kMaxCutoffLog2);
-        c.res       = std::clamp (res.next() + m (ModDest::Resonance), 0.0, 1.0);
-        c.driveLog2 = std::clamp (drive.next() + m (ModDest::Drive), 0.0, 36.0) * kOctPerDb;
-        c.resp      = std::clamp (resp.next() + m (ModDest::Response), 0.0, 3.0);
-        c.offset    = (offsetB.next() + m (ModDest::OffsetB)) / 12.0;
-        c.respB     = std::clamp (respB.next() + m (ModDest::ResponseB), 0.0, 3.0);
-        c.blend     = std::clamp (blend.next() + m (ModDest::Morph), 0.0, 1.0);
-        c.serial    = routing.next();
+        c.cutoff    = std::clamp (cutoff.current() + m (ModDest::Cutoff), kMinCutoffLog2, kMaxCutoffLog2);
+        c.res       = std::clamp (res.current() + m (ModDest::Resonance), 0.0, 1.0);
+        c.driveLog2 = std::clamp (drive.current() + m (ModDest::Drive), 0.0, 36.0) * kOctPerDb;
+        c.resp      = std::clamp (resp.current() + m (ModDest::Response), 0.0, 3.0);
+        c.offset    = (offsetB.current() + m (ModDest::OffsetB)) / 12.0;
+        c.respB     = std::clamp (respB.current() + m (ModDest::ResponseB), 0.0, 3.0);
+        c.blend     = std::clamp (blend.current() + m (ModDest::Morph), 0.0, 1.0);
+        c.serial    = routing.current();
 
         // Kompenzacija nivoa pada sporo. Kad brza modulacija naglo smanji drive, u filteru je jos
         // glasan signal, pa bi trenutna kompenzacija dala skok od preko 20 dB.
-        levelLog2 = c.driveLog2 >= levelLog2 ? c.driveLog2 : levelLog2 + levelRelease * (c.driveLog2 - levelLog2);
-        c.level = levelLog2;
+        auto& level = levelLog2[channel];
+        level = c.driveLog2 >= level ? c.driveLog2 : level + levelRelease * (c.driveLog2 - level);
+        c.level = level;
         return c;
     }
 
     // Filter -> FFT -> saturacija -> mix. Suhi signal prolazi iste oversampling filtere i isto kasnjenje,
     // pa Mix i Spectral Mix ne prave cesljasti filter.
-    void spectralPath (double* y, const double* input, int numChannels, double m, double sm, bool saturated) noexcept
+    void spectralPath (double* y, const double* input, int numChannels, const double* mixes, double sm, bool saturated) noexcept
     {
         if (spectral.frameDue())
         {
@@ -300,7 +340,7 @@ private:
             for (int i = 0; i < factor; ++i)
             {
                 const double v = blockDc (c, saturated ? a[i] : saturators[c].process (sat, a[i]));
-                a[i] = b[i] + m * (v - b[i]);
+                a[i] = b[i] + mixes[c] * (v - b[i]);
             }
             y[c] = postOs[c].down (a);
         }
@@ -334,7 +374,7 @@ private:
 
         const bool wasRunning = loopRunning;
         loopRunning = std::abs (amount) > 0.0 || std::abs (loopNow.gain) > 0.0
-                   || modulation.isUsed (ModDest::FbAmount) || sequencer.drives (SeqLane::Feedback);
+                   || modulation.isUsed (ModDest::FbAmount) || sequencer.drives (SeqLane::Feedback) || drifts (ModDest::FbAmount);
         loopWas = loopNow;
         if (loopRunning)
         {
@@ -440,6 +480,8 @@ private:
         satTone.setTarget (std::clamp (s.tone, -1.0, 1.0));
         satMix.setTarget (std::clamp (s.mix, 0.0, 1.0));
         satOutput.setTarget (std::clamp (s.outputDb, -24.0, 24.0));
+        width.setTarget (std::clamp (p.stereo.width, 0.0, 2.0));
+        monoBelow.setTarget (std::clamp (p.stereo.monoBelowHz, 0.0, 500.0));
         specMix.setTarget (std::clamp (p.spectral.mix, 0.0, 1.0));
         in.setTarget (dbToGain (p.inputDb));
         out.setTarget (dbToGain (p.outputDb));
@@ -451,7 +493,7 @@ private:
     void updateDiscreteChanges() noexcept
     {
         const bool pending = slope != p.slope || stages != p.oversamplingStages
-                          || satType != p.saturation.type || fbMode != p.feedback.mode
+                          || satType != p.saturation.type || fbMode != p.feedback.mode || stereoMode != p.stereo.mode
                           || specOn != p.spectral.on || (specOn && specSize != p.spectral.size);
         if (! pending && silence > 0) { --silence; return; }
         if (! pending) { duck = std::min (1.0, duck + 4.0 * fadeInc); return; }
@@ -459,6 +501,9 @@ private:
         if (duck > 0.0) return;
         slope = p.slope;
         satType = p.saturation.type;
+        const bool regroup = stereoMode != p.stereo.mode;      // kanali dobijaju drugo znacenje, pa se stanje cisti
+        stereoMode = p.stereo.mode;
+        if (regroup) { for (auto& s : slots) s.reset(); for (auto& l : loops) l.restart(); }
         if (fbMode != p.feedback.mode || stages != p.oversamplingStages) for (auto& l : loops) l.restart();
         fbMode = p.feedback.mode;
         if (stages != p.oversamplingStages)
@@ -470,7 +515,7 @@ private:
             toneValid = false;        // petlja zavisi od nove frekvencije uzorkovanja
             updateDc();
         }
-        else if (specOn != p.spectral.on || (specOn && specSize != p.spectral.size)) resetSpectralPath();
+        else if (specOn != p.spectral.on || (specOn && specSize != p.spectral.size) || regroup) resetSpectralPath();
     }
 
     struct Dc { double x1 = 0, y1 = 0; };
@@ -501,9 +546,9 @@ private:
     bool specOn = false;
     bool slotBActive = false;
     static constexpr double kMinCutoffLog2 = 3.321928094887362, kMaxCutoffLog2 = 14.425215903299383;   // 10 Hz, 22 kHz
-    Controls previous;
+    Controls previous[2];
     bool previousValid = false;
-    double levelLog2 = 0.0, levelRelease = 0.001;
+    double levelLog2[2] {}, levelRelease = 0.001;
     ModulationEngine modulation;
     Sequencer sequencer;
     Transport transport;
@@ -521,7 +566,10 @@ private:
     SaturationType satType = SaturationType::Off;
     double lastSat[4] { -1.0, 0.0, 0.0, 0.0 };
     SafetyLimiter limiter;
-    Smoother fbAmount, fbFreq, fbTone, fbDrive, fbMix, fbStereo, satDrive, satCharacter, satTone, satMix, satOutput, specMix;
+    Smoother fbAmount, fbFreq, fbTone, fbDrive, fbMix, fbStereo, satDrive, satCharacter, satTone, satMix, satOutput, specMix, width, monoBelow;
+    StereoEngine stereoEngine;
+    StereoMode stereoMode = StereoMode::Stereo;
+    GenerativeEngine generative;
     Smoother cutoff, res, drive, resp, blend, offsetB, respB, routing, in, out, mix, byp;
     Slot slots[2];
     OversamplerPair os;

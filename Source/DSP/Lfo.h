@@ -31,6 +31,7 @@ struct LfoParams
     bool   sync = false;
     int    division = 8;
     bool   unipolar = false;
+    double stereo = 0.0;      // fazni pomak desnog kanala, 0..1 ciklusa
 };
 
 class Lfo
@@ -41,18 +42,18 @@ public:
     void prepare (double sampleRate, const LfoParams& initial) noexcept
     {
         sr = sampleRate;
-        for (auto* s : { &depth, &glide, &phase }) s->prepare (sr, 8.0);
+        for (auto* s : { &depth, &glide, &phase, &stereo }) s->prepare (sr, 8.0);
         decay = std::exp (-1.0 / (0.004 * sr));
         setParams (initial);
-        for (auto* s : { &depth, &glide, &phase }) s->snapToTarget();
+        for (auto* s : { &depth, &glide, &phase, &stereo }) s->snapToTarget();
         shape = p.shape; uni = p.unipolar;
-        position = 0.0; offset = 0.0; last = 0.0; primed = false;
+        position = 0.0; offset = offsetR = 0.0; last = lastR = 0.0; primed = false;
     }
 
     void setParams (const LfoParams& np) noexcept
     {
         p = np;
-        depth.setTarget (p.depth); glide.setTarget (p.glide); phase.setTarget (p.phase);
+        depth.setTarget (p.depth); glide.setTarget (p.glide); phase.setTarget (p.phase); stereo.setTarget (p.stereo);
     }
 
     // Poziva se na pocetku bloka. Dok transport radi, pozicija dolazi od hosta,
@@ -84,6 +85,10 @@ public:
         position = master.renderedPosition;
         return render (position, master.increment, depthMod, false);
     }
+
+    // Vrijednost za desni kanal u istom trenutku. Bez pomaka je jednaka lijevoj.
+    double right() const noexcept { return lastR; }
+    bool isStereo() const noexcept { return stereo.current() > 0.0 || p.stereo > 0.0; }
 
     double phaseNow() const noexcept { return shownPhase; }
 
@@ -146,17 +151,20 @@ private:
     {
         renderedPosition = pos; increment = inc;
         const double at = pos + phase.next();
-        double v = shapeAt (shape, at, inc, glide.next());
-        if (uni) v = 0.5 * (v + 1.0);
-        v *= std::clamp (depth.next() + depthMod, 0.0, 1.0);
+        const double gl = glide.next(), amount = std::clamp (depth.next() + depthMod, 0.0, 1.0), apart = stereo.next();
+        const auto valueAt = [&] (double where) { const double s = shapeAt (shape, where, inc, gl); return (uni ? 0.5 * (s + 1.0) : s) * amount; };
+        double v = valueAt (at), w = apart > 0.0 ? valueAt (at + apart) : v;
 
         // Skok pozicije ili oblika: razlika se ugasi za nekoliko milisekundi umjesto klika.
-        if (jumped) { if (primed) offset = last - v; jumped = false; }
+        if (jumped) { if (primed) { offset = last - v; offsetR = lastR - w; } jumped = false; }
         v += offset;
         offset *= decay;
         if (std::abs (offset) < 1.0e-6) offset = 0.0;
+        w += offsetR;
+        offsetR *= decay;
+        if (std::abs (offsetR) < 1.0e-6) offsetR = 0.0;
 
-        last = v; primed = true;
+        last = v; lastR = w; primed = true;
         shownPhase = at - std::floor (at);
         if (advance) position += inc;
         return v;
@@ -166,9 +174,9 @@ private:
     std::uint32_t seed;
     double sr = 48000.0, bpm = 120.0;
     double position = 0.0, renderedPosition = 0.0, increment = 0.0, shownPhase = 0.0;
-    double offset = 0.0, last = 0.0, decay = 0.99;
+    double offset = 0.0, offsetR = 0.0, last = 0.0, lastR = 0.0, decay = 0.99;
     bool jumped = false, primed = false, uni = false;
     LfoShape shape = LfoShape::Sine;
-    Smoother depth, glide, phase;
+    Smoother depth, glide, phase, stereo;
 };
 }

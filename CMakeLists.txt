@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FilterArchitect VERSION 0.7.0 LANGUAGES C CXX)
+project(FilterArchitect VERSION 0.8.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -37,6 +37,9 @@ if(FA_BUILD_TESTS)
   add_executable(SpectralTests Tests/SpectralTests.cpp)
   target_link_libraries(SpectralTests PRIVATE fa_dsp)
   add_test(NAME SpectralTests COMMAND SpectralTests)
+  add_executable(StereoGenerativeTests Tests/StereoGenerativeTests.cpp)
+  target_link_libraries(StereoGenerativeTests PRIVATE fa_dsp)
+  add_test(NAME StereoGenerativeTests COMMAND StereoGenerativeTests)
 endif()
 
 if(NOT FA_BUILD_PLUGIN)
@@ -82,6 +85,7 @@ target_sources(FilterArchitect PRIVATE
   Source/SequencerPage.cpp
   Source/DrivePage.cpp
   Source/SpectralPage.cpp
+  Source/MotionPage.cpp
   Source/Parameters/Parameters.cpp
   Source/UI/HardwareLookAndFeel.cpp
   Source/UI/ResponseDisplay.cpp
@@ -89,7 +93,8 @@ target_sources(FilterArchitect PRIVATE
   Source/UI/SequencerView.cpp
   Source/UI/TransferDisplay.cpp
   Source/UI/SpectrumDisplay.cpp
-  Source/Presets/SequenceState.cpp)
+  Source/Presets/SequenceState.cpp
+  Source/Presets/Randomizer.cpp)
 
 target_compile_definitions(FilterArchitect PUBLIC
   JUCE_WEB_BROWSER=0

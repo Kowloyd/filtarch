@@ -1,6 +1,7 @@
 // Provjera procesora bez hosta: parametri, stari projekti, takt DAW-a i latencija.
 #include "../Source/PluginEditor.h"
 #include <iostream>
+#include <map>
 #include <set>
 using namespace juce;
 namespace id = fa::params::id;
@@ -44,6 +45,25 @@ int main()
         check (std::abs (e[3].value[1] + 0.625f) < 1e-5f && ! e[5].active && e[7].transition == 3 && std::abs (e[9].probability - 0.25f) < 1e-5f, "obrazac B sacuvan u projektu");
         const TemporaryFile tmp (".faseq"); fa::dsp::SequenceData f; check (fa::presets::savePattern (tmp.getFile(), d) && fa::presets::loadPattern (tmp.getFile(), f) && f[7].transition == 3, "obrazac u fajlu");
         tmp.getFile().replaceWithText ("nije obrazac"); check (! fa::presets::loadPattern (tmp.getFile(), f) && f[7].transition == 3, "neispravan fajl se odbija");
+    }
+
+    {   // Randomize: zakljucani i zasticeni parametri, granice, izabrane grupe i Undo.
+        FilterArchitectProcessor q; q.setPlayConfigDetails (2, 2, 48000, 512); q.prepareToPlay (48000, 512);
+        const auto snap = [&q] { std::map<String, float> m; for (auto* x : q.getParameters()) m[dynamic_cast<AudioProcessorParameterWithID*> (x)->paramID] = x->getValue(); return m; };
+        set (q, id::cutoff, 555); q.setLocked (id::cutoff, true); set (q, id::rndIntensity, 1); set (q, id::seqLane (3, "on"), 1);
+        const auto before = snap(); const auto patternBefore = q.sequences[0].get(); bool guarded = true, safe = true; float peak = 0; int moved = 0;
+        for (int i = 0; i < 150; ++i)
+        {
+            q.randomize (true, 0); const auto now = snap();
+            for (const auto& [k, v] : now) { const bool changed = std::abs (v - before.at (k)) > 1e-6f; if (changed) ++moved; guarded = guarded && (! changed || (fa::presets::isRandomizable (k) && k != String (id::cutoff))); }
+            safe = safe && get (q, id::resonance) <= 0.901f && std::abs (get (q, id::fbAmount)) <= 0.801f && get (q, id::drive) <= 20.01f;
+            AudioBuffer<float> a (2, 512); MidiBuffer none; for (int b = 0; b < 12; ++b) { for (int k = 0; k < 512; ++k) for (int c = 0; c < 2; ++c) a.setSample (c, k, 0.4f * std::sin (0.03f * (float) (b * 512 + k))); q.processBlock (a, none); const float m = a.getMagnitude (0, 512); peak = std::isfinite (m) ? jmax (peak, m) : 1e9f; }
+        }
+        check (moved > 3000 && guarded, "Randomize all mijenja samo dozvoljeno, zakljucani Cutoff miruje"); check (safe, "bezbjedne granice"); check (peak <= 1.0001f, "150 nasumicnih zvukova ostaje ispod 0 dBFS, vrh " + String (peak, 3));
+        q.undoRandomize(); q.randomize (true, 0); const auto a1 = snap(); q.undoRandomize(); const auto a0 = snap(); q.undoRandomize(); const auto a2 = snap(); float d = 0, e = 0; for (const auto& [k, v] : a1) { d = jmax (d, std::abs (v - a2.at (k))); e = jmax (e, std::abs (v - a0.at (k))); } check (d < 1e-5f && e > 0.05f, "Undo i ponovni Undo");
+        FilterArchitectProcessor z; set (z, id::rndIntensity, 1); set (z, id::rndRange, 0.1f); const float c0 = z.state.getParameter (id::cutoff)->getValue(); bool near = true, still = true; const float sat0 = get (z, id::satDrive); const int model = (int) get (z, id::modelA);
+        for (int i = 0; i < 100; ++i) { z.state.getParameter (id::cutoff)->setValueNotifyingHost (c0); z.randomize (false, 0); near = near && std::abs (z.state.getParameter (id::cutoff)->getValue() - c0) <= 0.1001f; still = still && approximatelyEqual (get (z, id::satDrive), sat0) && (int) get (z, id::modelA) == model; } check (near && still, "Randomize selected: samo izabrane grupe, u opsegu, bez promjene modela");
+        MemoryBlock mb; q.getStateInformation (mb); FilterArchitectProcessor w; w.setStateInformation (mb.getData(), (int) mb.getSize()); check (w.isLocked (id::cutoff) && ! w.isLocked (id::drive), "katanac se cuva sa projektom"); ignoreUnused (patternBefore);
     }
 
     Head head; p.setPlayHead (&head); p.setPlayConfigDetails (2, 2, 48000, 512);

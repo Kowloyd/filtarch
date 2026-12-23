@@ -44,6 +44,10 @@ Mix se računa unutar oversamplinga, pa suhi i filtrirani signal imaju istu fazu
 - **Shift** rotira analitički signal, pa je tačan i između binova. Komponente koje bi prešle 0 Hz ili Nyquist se uklanjaju.
 - **Deform** pomjera obvojnicu, a ne tonove. **Resonance** ističe umnoške frekvencije Position.
 - **Freeze** čuva jačine i brzine faza, uz malo slučajno lutanje da zvuk ne postane kratka petlja.
+- **Mid/Side** se kodira prije filtera, a dekodira poslije cijelog lanca. Neobrađeni dio prolazi suhom putanjom sa istom latencijom.
+- **Width** množi samo stranu, pa mono zbir ostaje isti pri svakoj širini. Mono Below uklanja stranu ispod zadate frekvencije.
+- **Drift i Evolve** su funkcije vremena koje se pri startu transporta uzima iz pozicije u projektu. Renderovanje od istog mjesta zato daje isti pokret, a automatizacija tempa ga ne trza.
+- **Randomize** ima uže granice od samih dugmadi: rezonanca do 90 %, feedback do ±80 %, drive do 20 dB. Nivoe, Mix, limiter, oversampling i uključenje FFT-a nikad ne mijenja.
 - **Limiter** ima trenutni napad i nema latenciju. Ispod 0 dBFS ne mijenja signal ni za jedan bit. Štiti od naglih vrhova, ali nije zamjena za mastering limiter.
 
 Konstante u `voicingFor` su zvučni izbor. Nisu izmjerene na hardveru.

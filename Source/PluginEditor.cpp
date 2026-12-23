@@ -10,7 +10,8 @@ namespace
 {
 const Rectangle<int> kSetup { 20, 60, 226, 372 }, kFilter { 258, 60, 872, 372 },
                      kLfo[2] { { 20, 484, 276, 316 }, { 308, 484, 276, 316 } }, kMatrix { 596, 484, 534, 316 },
-                     kSequencer { 20, 484, 1110, 316 }, kFeedback { 20, 484, 520, 316 }, kSaturation { 552, 484, 578, 316 };
+                     kSequencer { 20, 484, 1110, 316 }, kFeedback { 20, 484, 520, 316 }, kSaturation { 552, 484, 578, 316 },
+                     kStereo { 20, 484, 316, 316 }, kGenerative { 348, 484, 396, 316 }, kRandom { 756, 484, 374, 316 };
 constexpr int kRowY = 542, kRowH = 31;
 }
 
@@ -38,16 +39,17 @@ FilterArchitectEditor::FilterArchitectEditor (FilterArchitectProcessor& p) : Aud
     addKnob (mix, id::mix, "Mix", "Dry and filtered balance");
     resonance.slider.setColour (Slider::rotarySliderFillColourId, col::terracotta);
 
-    for (auto* pg : { &modulationPage, &sequencerPage, &drivePage, &spectralPage })
+    for (auto* pg : { &modulationPage, &sequencerPage, &drivePage, &spectralPage, &motionPage })
     {
         content.addChildComponent (pg);
         pg->setInterceptsMouseClicks (false, true);
     }
-    for (auto* tab : { &modulationTab, &sequencerTab, &driveTab, &spectralTab }) content.addAndMakeVisible (tab);
+    for (auto* tab : { &modulationTab, &sequencerTab, &driveTab, &spectralTab, &motionTab }) content.addAndMakeVisible (tab);
     modulationTab.onClick = [this] { showPage (Page::Modulation); };
     sequencerTab.onClick  = [this] { showPage (Page::Sequencer); };
     driveTab.onClick      = [this] { showPage (Page::Drive); };
     spectralTab.onClick   = [this] { showPage (Page::Spectral); };
+    motionTab.onClick     = [this] { showPage (Page::Motion); };
 
     host = &modulationPage;
     for (int i = 0; i < 2; ++i)
@@ -84,6 +86,7 @@ FilterArchitectEditor::FilterArchitectEditor (FilterArchitectProcessor& p) : Aud
     buildSequencerPage();
     buildDrivePage();
     buildSpectralPage();
+    buildMotionPage();
     host = &content;
 
     slopeNote.setFont (FontOptions (13.0f));
@@ -114,6 +117,9 @@ void FilterArchitectEditor::addKnob (Knob& k, const String& pid, const String& n
     k.slider.setTextBoxStyle (Slider::TextBoxBelow, false, 84, 20);
     k.slider.setTooltip (tip);
     k.slider.setTitle (name);
+    k.slider.setComponentID (pid);
+    k.slider.addMouseListener (this, false);
+    knobs.push_back (&k.slider);
     k.label.setText (name, dontSendNotification);
     k.label.setJustificationType (Justification::centred);
     k.label.setFont (FontOptions (14.0f));
@@ -155,6 +161,9 @@ void FilterArchitectEditor::showModulation (Knob& k, ModDest d, const fa::dsp::E
     routed = routed || (d == ModDest::FbAmount && p.seq.run && p.seq.laneOn[(size_t) fa::dsp::SeqLane::Feedback]);
     for (size_t l = 0; l < std::size (laneTargets); ++l)
         routed = routed || (p.seq.run && p.seq.laneOn[l] && laneTargets[l] == d);
+    if (p.generative.drift > 0.0 || p.generative.evolve > 0.0)
+        for (int i = 0; i < fa::dsp::kNumGenTargets; ++i)
+            routed = routed || (fa::dsp::kGenTargets[i] == d && p.generative.on[(size_t) i]);
 
     auto& props = k.slider.getProperties();
     if (! routed)
@@ -198,7 +207,15 @@ void FilterArchitectEditor::timerCallback()
 
     showModulation (specPosition, ModDest::SpecPosition, p);   showModulation (specShift, ModDest::SpecShift, p);
     showModulation (specDeform, ModDest::SpecDeform, p);       showModulation (specResonance, ModDest::SpecResonance, p);
-    showModulation (specMix, ModDest::SpecMix, p);
+    showModulation (specMix, ModDest::SpecMix, p);             showModulation (stWidth, ModDest::StereoWidth, p);
+    randomUndo.setEnabled (proc.canUndoRandomize());
+    for (auto* s : knobs)
+    {
+        const bool now = proc.isLocked (s->getComponentID());
+        if (now == s->getProperties().contains ("locked")) continue;
+        if (now) s->getProperties().set ("locked", true); else s->getProperties().remove ("locked");
+        s->repaint();
+    }
     if (page == Page::Spectral)
     {
         spectrum.update (proc.spectrum(), p.spectral.on, p.spectral.on && p.spectral.freeze,
@@ -260,6 +277,16 @@ void FilterArchitectEditor::paint (Graphics& g)
     g.setFont (FontOptions (24.0f, Font::bold));
     g.drawText ("Filter Architect", 22, 14, 400, 34, Justification::centredLeft);
     if (page == Page::Sequencer) { panel (kSequencer); return; }
+    if (page == Page::Motion)
+    {
+        panel (kStereo); panel (kGenerative); panel (kRandom);
+        g.setColour (col::text);
+        g.setFont (FontOptions (16.0f, Font::bold));
+        g.drawText ("Stereo", kStereo.getX() + 14, 492, 120, 22, Justification::centredLeft);
+        g.drawText ("Generative", kGenerative.getX() + 14, 492, 120, 22, Justification::centredLeft);
+        g.drawText ("Randomize", kRandom.getX() + 14, 492, 120, 22, Justification::centredLeft);
+        return;
+    }
     if (page == Page::Spectral)
     {
         panel (kSequencer);
@@ -304,14 +331,16 @@ void FilterArchitectEditor::resized()
 {
     content.setTransform (AffineTransform::scale ((float) getWidth() / kW));
     content.setBounds (0, 0, kW, kH);
-    for (auto* pg : { &modulationPage, &sequencerPage, &drivePage, &spectralPage }) pg->setBounds (0, 0, kW, kH);
+    for (auto* pg : { &modulationPage, &sequencerPage, &drivePage, &spectralPage, &motionPage }) pg->setBounds (0, 0, kW, kH);
     modulationTab.setBounds (20, 444, 120, 30);
     sequencerTab.setBounds (146, 444, 120, 30);
     driveTab.setBounds (272, 444, 150, 30);
     spectralTab.setBounds (428, 444, 120, 30);
+    motionTab.setBounds (554, 444, 150, 30);
     layoutSequencerPage();
     layoutDrivePage();
     layoutSpectralPage();
+    layoutMotionPage();
     limiter.button.setBounds (940, 18, 90, 26);
     limiterNote.setBounds (860, 18, 76, 26);
     bypass.button.setBounds (1040, 18, 96, 26);

@@ -84,10 +84,12 @@ void FilterArchitectEditor::showPage (Page wanted)
     sequencerPage.setVisible (page == Page::Sequencer);
     drivePage.setVisible (page == Page::Drive);
     spectralPage.setVisible (page == Page::Spectral);
+    motionPage.setVisible (page == Page::Motion);
     modulationTab.setToggleState (page == Page::Modulation, dontSendNotification);
     sequencerTab.setToggleState (page == Page::Sequencer, dontSendNotification);
     driveTab.setToggleState (page == Page::Drive, dontSendNotification);
     spectralTab.setToggleState (page == Page::Spectral, dontSendNotification);
+    motionTab.setToggleState (page == Page::Motion, dontSendNotification);
     repaint();
 }
 
@@ -105,6 +107,7 @@ void FilterArchitectEditor::selectLane (int lane)
     laneAmount.attachment.reset();
     laneAmount.attachment = std::make_unique<State::SliderAttachment> (proc.state, pid, laneAmount.slider);
     laneAmount.param = proc.state.getParameter (pid);
+    laneAmount.slider.setComponentID (pid);
 }
 
 void FilterArchitectEditor::selectPattern (int index)

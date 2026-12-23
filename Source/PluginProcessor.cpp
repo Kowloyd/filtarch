@@ -41,6 +41,11 @@ void FilterArchitectProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
         restartsDone = wanted;
         engine.restartSequence();
     }
+    if (const int wanted = generativeRestarts.load (std::memory_order_relaxed); wanted != generativeRestartsDone)
+    {
+        generativeRestartsDone = wanted;
+        engine.restartGenerative();
+    }
     engine.setParams (reader.read());
     engine.process (buffer.getArrayOfWritePointers(), getTotalNumInputChannels(), buffer.getNumSamples());
 }
@@ -73,6 +78,10 @@ void FilterArchitectProcessor::getStateInformation (juce::MemoryBlock& dest)
     auto tree = state.copyState();
     tree.setProperty ("stateVersion", kStateVersion, nullptr);
     fa::presets::writeSequences (tree, sequences);
+    {
+        const juce::ScopedLock guard (lockedGuard);
+        tree.setProperty ("locked", locked.joinIntoString (" "), nullptr);
+    }
     if (const auto xml = tree.createXml()) copyXmlToBinary (*xml, dest);
 }
 
@@ -94,9 +103,56 @@ void FilterArchitectProcessor::setStateInformation (const void* data, int size)
                     tree.appendChild (b, nullptr);
                 }
             }
+            {
+                const juce::ScopedLock guard (lockedGuard);
+                locked = juce::StringArray::fromTokens (tree.getProperty ("locked").toString(), " ", "");
+            }
             fa::presets::readSequences (tree, sequences);   // projekti do 0.4 nemaju obrasce: dobijaju prazne
             state.replaceState (tree);
         }
+}
+
+bool FilterArchitectProcessor::isLocked (const juce::String& parameterID) const
+{
+    const juce::ScopedLock guard (lockedGuard);
+    return locked.contains (parameterID);
+}
+
+void FilterArchitectProcessor::setLocked (const juce::String& parameterID, bool shouldLock)
+{
+    {
+        const juce::ScopedLock guard (lockedGuard);
+        if (shouldLock) locked.addIfNotAlreadyThere (parameterID); else locked.removeString (parameterID);
+    }
+    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+}
+
+void FilterArchitectProcessor::randomize (bool everything, int pattern)
+{
+    beforeRandomize.reset();
+    getStateInformation (beforeRandomize);
+
+    namespace id = fa::params::id;
+    fa::presets::RandomizeOptions o;
+    o.everything = everything;
+    o.intensity = state.getRawParameterValue (id::rndIntensity)->load();
+    o.range = state.getRawParameterValue (id::rndRange)->load();
+    for (int i = 0; i < fa::presets::kNumRandomGroups; ++i)
+        o.groups[(size_t) i] = state.getRawParameterValue (id::randomGroup (i))->load() > 0.5f;
+    {
+        const juce::ScopedLock guard (lockedGuard);
+        o.locked = locked;
+    }
+    fa::presets::randomize (state, sequences[juce::jlimit (0, 1, pattern)], o, random);
+}
+
+void FilterArchitectProcessor::undoRandomize()
+{
+    if (beforeRandomize.isEmpty()) return;
+    juce::MemoryBlock now;
+    getStateInformation (now);
+    setStateInformation (beforeRandomize.getData(), (int) beforeRandomize.getSize());
+    beforeRandomize = now;
 }
 
 juce::AudioProcessorEditor* FilterArchitectProcessor::createEditor() { return new FilterArchitectEditor (*this); }

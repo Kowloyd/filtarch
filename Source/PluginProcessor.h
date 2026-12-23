@@ -1,5 +1,6 @@
 #pragma once
 #include "Parameters/Parameters.h"
+#include "Presets/Randomizer.h"
 #include "Presets/SequenceState.h"
 
 class FilterArchitectProcessor final : public juce::AudioProcessor,
@@ -34,6 +35,14 @@ public:
     const fa::dsp::EngineTelemetry& telemetry() const noexcept { return engine.telemetry(); }
     const fa::dsp::SpectrumTelemetry& spectrum() const noexcept { return engine.spectrum(); }
 
+    // Sve ispod se zove sa niti interfejsa.
+    void restartGenerative() { generativeRestarts.fetch_add (1, std::memory_order_relaxed); }
+    void randomize (bool everything, int pattern);
+    void undoRandomize();                            // drugi poziv vraca nasumicnu verziju
+    bool canUndoRandomize() const noexcept { return ! beforeRandomize.isEmpty(); }
+    bool isLocked (const juce::String& parameterID) const;
+    void setLocked (const juce::String& parameterID, bool);
+
     juce::AudioProcessorValueTreeState state;
     fa::dsp::SequenceStore sequences[2];      // obrasci A i B
     fa::params::Reader reader;
@@ -46,7 +55,13 @@ private:
     fa::dsp::FilterEngine engine;
     fa::dsp::Transport transport;
     std::atomic<int> restartRequests { 0 };
+    std::atomic<int> generativeRestarts { 0 };
+    int generativeRestartsDone = 0;
+    juce::MemoryBlock beforeRandomize;
+    juce::Random random;
+    juce::StringArray locked;
+    juce::CriticalSection lockedGuard;        // neki hostovi traze stanje sa druge niti; audio nit ovo ne koristi
     int restartsDone = 0;                     // samo audio nit
-    static constexpr int kStateVersion = 5;
+    static constexpr int kStateVersion = 6;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FilterArchitectProcessor)
 };

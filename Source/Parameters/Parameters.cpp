@@ -33,13 +33,24 @@ const StringArray& destNames()
     static const StringArray n { "None", "Cutoff", "Resonance", "Drive", "Response", "A/B Morph", "B Offset", "B Response",
                                  "Mix", "Output", "LFO 1 Rate", "LFO 2 Rate", "LFO 1 Depth", "LFO 2 Depth", "Seq Amount",
                                  "Feedback", "Feedback Freq", "Saturation Drive", "Saturation Char",
-                                 "Spectral Position", "Spectral Shift", "Spectral Deform", "Spectral Reso", "Spectral Mix" };
+                                 "Spectral Position", "Spectral Shift", "Spectral Deform", "Spectral Reso", "Spectral Mix",
+                                 "Stereo Width" };
     jassert (n.size() == fa::dsp::kNumModDests); return n;
 }
 
 const StringArray& saturationNames()
 {
     static const StringArray n { "Off", "Soft", "Clip", "Tube", "Diode", "Fold" };
+    return n;
+}
+const StringArray& genTargetNames()
+{
+    static const StringArray n { "Cutoff", "Resonance", "Drive", "Response", "A/B Morph", "Feedback", "Spec Position", "Width" };
+    jassert (n.size() == fa::dsp::kNumGenTargets); return n;
+}
+const StringArray& randomGroupNames()
+{
+    static const StringArray n { "Filter", "Modulation", "Sequencer", "Feedback", "Saturation", "Spectral" };
     return n;
 }
 const StringArray& laneNames()
@@ -53,6 +64,16 @@ String seqLane (int lane, const char* name)
 {
     static const char* const keys[] { "cutoff", "resonance", "drive", "response", "morph", "mod_depth", "feedback" };
     return String ("seq_") + keys[lane] + "_" + name;
+}
+String genTarget (int index)
+{
+    static const char* const keys[] { "cutoff", "resonance", "drive", "response", "morph", "feedback", "spec_position", "width" };
+    return String ("gen_") + keys[index];
+}
+String randomGroup (int index)
+{
+    static const char* const keys[] { "filter", "modulation", "sequencer", "feedback", "saturation", "spectral" };
+    return String ("rnd_") + keys[index];
 }
 }
 
@@ -231,6 +252,39 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat> (v5 (id::specShift), "Spectral Shift", NormalisableRange<float> (-2000.0f, 2000.0f, 0.0f, 0.35f, true), 0.0f, shiftText));
     l.add (std::make_unique<AudioParameterFloat> (v5 (id::specDeform), "Spectral Deform", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, pct));
     l.add (std::make_unique<AudioParameterFloat> (v5 (id::specMix), "Spectral Mix", NormalisableRange<float> (0.0f, 1.0f), 1.0f, pct));
+
+    // Dodato u 0.8.0 (versionHint 6): stereo i generativni modul. rnd_ parametri samo podesavaju dugme Randomize.
+    const auto v6 = [] (const String& key) { return ParameterID { key, 6 }; };
+    const NormalisableRange<float> unit (0.0f, 1.0f);
+    const auto logRange = [] (float low, float high)
+    {
+        return NormalisableRange<float> (low, high, [] (float a, float b, float t) { return a * std::pow (b / a, t); },
+            [] (float a, float b, float v) { return std::log (v / a) / std::log (b / a); },
+            [] (float a, float b, float v) { return jlimit (a, b, v); });
+    };
+    const auto monoText = AudioParameterFloatAttributes()
+        .withStringFromValueFunction ([] (float v, int) { return v < 1.0f ? String ("Off") : String (roundToInt (v)) + " Hz"; });
+    const auto seconds = AudioParameterFloatAttributes()
+        .withStringFromValueFunction ([] (float v, int) { return v < 100 ? String (v, 0) + " s" : String (v / 60, 1) + " min"; })
+        .withValueFromStringFunction ([] (const String& t) { return t.getFloatValue() * (t.containsIgnoreCase ("m") ? 60.0f : 1.0f); });
+    l.add (std::make_unique<AudioParameterChoice> (v6 (id::stMode), "Stereo Process", StringArray { "Left and right", "Mid only", "Side only" }, 0));
+    l.add (std::make_unique<AudioParameterFloat> (v6 (id::stWidth), "Stereo Width", NormalisableRange<float> (0.0f, 2.0f), 1.0f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (v6 (id::stMono), "Mono Below", NormalisableRange<float> (0.0f, 500.0f), 0.0f, monoText));
+    for (int i = 0; i < 2; ++i)
+        l.add (std::make_unique<AudioParameterFloat> (v6 (id::lfo (i, "stereo")), "LFO " + String (i + 1) + " Stereo Phase", unit, 0.0f, degrees));
+    l.add (std::make_unique<AudioParameterFloat> (v6 (id::genDrift), "Drift", unit, 0.0f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (v6 (id::genRate), "Drift Rate", logRange (0.01f, 4.0f), 0.2f, rate));
+    l.add (std::make_unique<AudioParameterFloat> (v6 (id::genChance), "Drift Chance", unit, 1.0f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (v6 (id::genEvolve), "Sound Evolve", unit, 0.0f, pct));
+    l.add (std::make_unique<AudioParameterFloat> (v6 (id::genTime), "Evolve Time", logRange (10.0f, 900.0f), 60.0f, seconds));
+    l.add (std::make_unique<AudioParameterFloat> (v6 (id::genLimit), "Generative Limit", unit, 0.5f, pct));
+    for (int i = 0; i < fa::dsp::kNumGenTargets; ++i)
+        l.add (std::make_unique<AudioParameterBool> (v6 (id::genTarget (i)), "Drift " + genTargetNames()[i], i < 2));
+    const auto still = AudioParameterBoolAttributes().withAutomatable (false);
+    for (int i = 0; i < randomGroupNames().size(); ++i)
+        l.add (std::make_unique<AudioParameterBool> (v6 (id::randomGroup (i)), "Randomize " + randomGroupNames()[i], i < 2, still));
+    l.add (std::make_unique<AudioParameterFloat> (v6 (id::rndIntensity), "Randomize Intensity", unit, 0.6f, AudioParameterFloatAttributes (pct).withAutomatable (false)));
+    l.add (std::make_unique<AudioParameterFloat> (v6 (id::rndRange), "Randomize Range", unit, 0.25f, AudioParameterFloatAttributes (pct).withAutomatable (false)));
     return l;
 }
 
@@ -243,10 +297,13 @@ Reader::Reader (AudioProcessorValueTreeState& s)
     routing = g (id::routing); offsetB = g (id::offsetB); responseB = g (id::responseB); lfo2Link = g (id::lfo2Link);
     for (int i = 0; i < 2; ++i)
         lfos[i] = { g (id::lfo (i, "rate")), g (id::lfo (i, "depth")), g (id::lfo (i, "glide")), g (id::lfo (i, "phase")),
-                    g (id::lfo (i, "shape")), g (id::lfo (i, "sync")), g (id::lfo (i, "division")), g (id::lfo (i, "unipolar")) };
+                    g (id::lfo (i, "shape")), g (id::lfo (i, "sync")), g (id::lfo (i, "division")), g (id::lfo (i, "unipolar")), g (id::lfo (i, "stereo")) };
     fb = { g (id::fbMode), g (id::fbAmount), g (id::fbFrequency), g (id::fbTone), g (id::fbDrive), g (id::fbMix), g (id::fbStereo) };
     st = { g (id::satType), g (id::satDrive), g (id::satCharacter), g (id::satTone), g (id::satMix), g (id::satOutput) };
     limiter = g (id::limiter);
+    stMode = g (id::stMode); stWidth = g (id::stWidth); stMono = g (id::stMono);
+    gen = { g (id::genDrift), g (id::genRate), g (id::genChance), g (id::genEvolve), g (id::genTime), g (id::genLimit) };
+    for (int i = 0; i < fa::dsp::kNumGenTargets; ++i) genOn[i] = g (id::genTarget (i));
     sp = { g (id::specOn), g (id::specSize), g (id::specSource), g (id::specFreeze), g (id::specPosition),
            g (id::specFocus), g (id::specResonance), g (id::specShift), g (id::specDeform), g (id::specMix) };
     const auto q = [&g] (const char* n) { return g (id::seq (n)); };
@@ -278,7 +335,7 @@ fa::dsp::EngineParams Reader::read() const noexcept
         const auto& s = lfos[n]; auto& d = e.mod.lfo[n];
         d.rateHz = f (s.rate); d.depth = f (s.depth); d.glide = f (s.glide); d.phase = f (s.phase);
         d.shape = (fa::dsp::LfoShape) i (s.shape); d.sync = f (s.sync) > 0.5;
-        d.division = i (s.division); d.unipolar = f (s.unipolar) > 0.5;
+        d.division = i (s.division); d.unipolar = f (s.unipolar) > 0.5; d.stereo = f (s.stereo);
     }
     for (int n = 0; n < fa::dsp::kNumModSlots; ++n)
     {
@@ -300,6 +357,10 @@ fa::dsp::EngineParams Reader::read() const noexcept
     e.feedback = { (fa::dsp::FeedbackMode) i (fb.mode), f (fb.amount), f (fb.frequency), f (fb.tone), f (fb.drive), f (fb.mix), f (fb.stereo) };
     e.saturation = { (fa::dsp::SaturationType) i (st.type), f (st.drive), f (st.character), f (st.tone), f (st.mix), f (st.output) };
     e.limiter = f (limiter) > 0.5;
+    e.stereo = { (fa::dsp::StereoMode) i (stMode), f (stWidth), f (stMono) };
+    e.generative.drift = f (gen.drift); e.generative.rateHz = f (gen.rate); e.generative.chance = f (gen.chance);
+    e.generative.evolve = f (gen.evolve); e.generative.timeSeconds = f (gen.time); e.generative.limit = f (gen.limit);
+    for (int n = 0; n < fa::dsp::kNumGenTargets; ++n) e.generative.on[(size_t) n] = f (genOn[n]) > 0.5;
     e.spectral = { f (sp.on) > 0.5, (fa::dsp::SpectralSize) i (sp.size), (fa::dsp::SpectralSource) i (sp.source), f (sp.freeze) > 0.5,
                    f (sp.position), f (sp.focus), f (sp.resonance), f (sp.shift), f (sp.deform), f (sp.mix) };
     return e;

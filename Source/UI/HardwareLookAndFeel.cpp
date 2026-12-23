@@ -57,6 +57,16 @@ void HardwareLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, in
     g.drawEllipse (body.reduced (0.75f), 1.5f);
     g.drawEllipse (body.reduced (k * 0.3f), 1.0f);
 
+    if (s.getProperties().contains ("locked"))      // mali katanac u sredini dugmeta
+    {
+        const float u = jmax (3.0f, k * 0.13f);
+        g.setColour (colours::terracotta.brighter (0.3f));
+        g.fillRoundedRectangle (c.x - u, c.y - u * 0.2f, u * 2.0f, u * 1.5f, 1.0f);
+        Path shackle;
+        shackle.addCentredArc (c.x, c.y - u * 0.2f, u * 0.65f, u * 0.9f, 0.0f, -MathConstants<float>::halfPi, MathConstants<float>::halfPi, true);
+        g.strokePath (shackle, PathStrokeType (jmax (1.2f, u * 0.3f)));
+    }
+
     Path pointer;
     pointer.addRoundedRectangle (-1.5f, -k + 3.0f, 3.0f, k * 0.42f, 1.5f);
     g.setColour (colours::text);

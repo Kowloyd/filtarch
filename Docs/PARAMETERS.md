@@ -35,7 +35,7 @@ ID-ovi i redoslijed izbora su dio formata sesije. Nakon prvog izdanja se ne mije
 | `lfoN_division` | Division | 8 taktova–1/64, D i T | 1/4 | da |
 | `lfo2_link` | LFO 2 Link | uklj./isklj. | isklj. | da |
 | `modN_source`, `modN_scale` | izvor, skaliranje | Off, LFO 1, LFO 2 | Off (veza 1: LFO 1) | ne |
-| `modN_dest` | odredište | 23 odredišta | None (veza 1: Cutoff) | ne |
+| `modN_dest` | odredište | 24 odredišta | None (veza 1: Cutoff) | ne |
 | `modN_amount` | Amount | ±100 % | 0 % | da |
 
 ## Dodato u 0.5.0: sekvencer
@@ -84,6 +84,24 @@ Trake: `cutoff`, `resonance`, `drive`, `response`, `morph`, `mod_depth`, `feedba
 | `spec_shift` | Shift | ±2000 Hz | 0 Hz | da |
 | `spec_deform` | Deform | ±100 % (oktava) | 0 % | da |
 | `spec_mix` | Mix | 0–100 % | 100 % | da |
+
+## Dodato u 0.8.0: stereo, generativno, Randomize
+
+| ID | Naziv | Opseg | Početno | Automatizacija |
+| --- | --- | --- | --- | --- |
+| `st_mode` | Process | Left and right, Mid only, Side only | Left and right | da |
+| `st_width` | Width | 0–200 % | 100 % | da |
+| `st_mono_below` | Mono Below | 0 (isklj.)–500 Hz | isklj. | da |
+| `lfo1_stereo`, `lfo2_stereo` | LFO L/R | 0–360° | 0° | da |
+| `gen_drift`, `gen_evolve` | Drift, Evolve | 0–100 % | 0 % | da |
+| `gen_rate` | Drift Rate | 0.01–4 Hz | 0.2 Hz | da |
+| `gen_chance`, `gen_limit` | Chance, Limit | 0–100 % | 100 %, 50 % | da |
+| `gen_time` | Evolve Time | 10 s–15 min | 60 s | da |
+| `gen_<cilj>` | uključen cilj | uklj./isklj. | Cutoff i Resonance | da |
+| `rnd_intensity`, `rnd_range`, `rnd_<grupa>` | podešavanja dugmeta Randomize | | 60 %, 25 % | ne |
+
+Ciljevi: `cutoff`, `resonance`, `drive`, `response`, `morph`, `feedback`, `spec_position`, `width`.
+Grupe: `filter`, `modulation`, `sequencer`, `feedback`, `saturation`, `spectral`. Zaključani parametri se čuvaju u stanju plugina.
 
 Podjele za taktove podrazumijevaju 4/4. Izvori i odredišta nisu automatizabilni, pa se liste mogu širiti bez uticaja na stare projekte.
 

@@ -12,14 +12,14 @@ constexpr int kNumModSources = 3;
 enum class ModDest { None, Cutoff, Resonance, Drive, Response, Morph, OffsetB, ResponseB, Mix, Output,
                      Lfo1Rate, Lfo2Rate, Lfo1Depth, Lfo2Depth, SeqAmount,
                      FbAmount, FbFrequency, SatDrive, SatCharacter,
-                     SpecPosition, SpecShift, SpecDeform, SpecResonance, SpecMix };
-constexpr int kNumModDests = 24;
+                     SpecPosition, SpecShift, SpecDeform, SpecResonance, SpecMix, StereoWidth };
+constexpr int kNumModDests = 25;
 constexpr int kNumModSlots = 8;
 
 // Raspon odredista pri kolicini od 100 %.
 constexpr double kModRange[kNumModDests] { 0, 5 /*okt*/, 1, 24 /*dB*/, 3, 1, 48 /*polutona*/, 3, 1, 12 /*dB*/, 4 /*okt*/, 4, 1, 1, 1,
                                            1, 4 /*okt*/, 24 /*dB*/, 1,
-                                           4 /*okt*/, 1000 /*Hz*/, 1, 1, 1 };
+                                           4 /*okt*/, 1000 /*Hz*/, 1, 1, 1, 1 };
 
 struct ModSlot
 {
@@ -71,14 +71,17 @@ public:
 
     // Jedan uzorak osnovne frekvencije. Vraca zbir po odredistu u njegovim jedinicama.
     // depthScale: traka Mod Depth u sekvenceru, 1 = bez promjene.
-    const std::array<double, kNumModDests>& next (double depthScale = 1.0) noexcept
+    const std::array<double, kNumModDests>& next (double depthScale = 1.0, const std::array<double, kNumModDests>* generative = nullptr) noexcept
     {
         const auto at = [this] (ModDest d) { return sums[(size_t) d]; };
         const double l1 = lfo1.next (at (ModDest::Lfo1Rate), at (ModDest::Lfo1Depth));
         const double l2 = p.lfo2Linked ? lfo2.nextLinked (lfo1, at (ModDest::Lfo2Depth))
                                        : lfo2.next (at (ModDest::Lfo2Rate), at (ModDest::Lfo2Depth));
         values = { 0.0, l1, l2 };
-        sums.fill (0.0);
+        stereo = lfo1.isStereo() || lfo2.isStereo();
+        const std::array<double, kNumModSources> right { 0.0, lfo1.right(), lfo2.right() };
+        if (generative != nullptr) sums = *generative; else sums.fill (0.0);
+        if (stereo) sumsR = sums;
 
         for (size_t i = 0; i < (size_t) kNumModSlots; ++i)
         {
@@ -91,13 +94,18 @@ public:
             if (! same && std::abs (a) < 1.0e-4) { r = want; continue; }
             if (r.source == ModSource::None || r.dest == ModDest::None) { if (! same) r = want; continue; }
 
-            double v = values[(size_t) r.source] * a * depthScale;
-            if (r.scale != ModSource::None)
+            const auto routed = [&] (const std::array<double, kNumModSources>& from)
             {
-                const double s = values[(size_t) r.scale];
-                v *= isUnipolar (r.scale) ? s : 0.5 * (s + 1.0);
-            }
-            sums[(size_t) r.dest] += v * kModRange[(size_t) r.dest];
+                double v = from[(size_t) r.source] * a * depthScale;
+                if (r.scale != ModSource::None)
+                {
+                    const double s = from[(size_t) r.scale];
+                    v *= isUnipolar (r.scale) ? s : 0.5 * (s + 1.0);
+                }
+                return v * kModRange[(size_t) r.dest];
+            };
+            sums[(size_t) r.dest] += routed (values);
+            if (stereo) sumsR[(size_t) r.dest] += routed (right);
         }
         return sums;
     }
@@ -105,6 +113,9 @@ public:
     bool isUsed (ModDest d) const noexcept { return used[(size_t) d]; }
     double value (ModSource s) const noexcept { return values[(size_t) s]; }
     double sum (ModDest d) const noexcept { return sums[(size_t) d]; }
+    // Zbir za desni kanal; razlikuje se samo kad neki LFO ima stereo pomak.
+    const std::array<double, kNumModDests>& rightSums() const noexcept { return stereo ? sumsR : sums; }
+    bool isStereo() const noexcept { return stereo; }
     double lfoPhase (int i) const noexcept { return i == 0 ? lfo1.phaseNow() : lfo2.phaseNow(); }
 
 private:
@@ -121,7 +132,8 @@ private:
     Lfo lfo1 { 0x51A7u }, lfo2 { 0xC0DEu };
     std::array<ModSlot, kNumModSlots> routes {};
     std::array<Smoother, kNumModSlots> amounts;
-    std::array<double, kNumModDests> sums {};
+    std::array<double, kNumModDests> sums {}, sumsR {};
+    bool stereo = false;
     std::array<double, kNumModSources> values {};
     std::array<bool, kNumModDests> used {};
 };
