@@ -1,8 +1,6 @@
-# Status funkcija (0.5.0, u razvoju)
+# Status funkcija (0.5.0)
 
-## Napisano, NIJE kompajlirano
-
-Kod sekvencera je napisan bez kompajliranja. Provjerena je samo logika redoslijeda, prelaza, vjerovatnoće i Evolve funkcije, u posebnom Python modelu. Testovi su napisani, ali nisu pokrenuti.
+## Završeno i testirano (Linux x64)
 
 - Sekvencer: 1–32 koraka, petlja, 5 smjerova, swing, gate, vjerovatnoća, humanize, hold, reset
 - 6 traka: Cutoff, Resonance, Drive, Response, A/B Morph, Mod Depth
@@ -10,16 +8,13 @@ Kod sekvencera je napisan bez kompajliranja. Provjerena je samo logika redoslije
 - Dva obrasca sa Pattern Morph, Randomize, Mutate, Evolve
 - Obrasci u projektu i u `.faseq` fajlovima
 - Stranica sekvencera u interfejsu
-
-## Završeno i testirano u 0.4.0 (Linux x64)
-
 - 8 modela filtera, kontinuiran LP/Notch/HP/BP odziv za svaki filter posebno
 - Dva filtera paralelno ili serijski, sa razmakom B Offset do ±48 polutonova
 - Drive unutar filtera, oversampling 2x/4x/8x, mix, bypass
 - Dva LFO-a: 8 oblika, 0.01 Hz–2 kHz, Glide, faza, sinhronizacija sa DAW taktom, vezivanje LFO 2 za LFO 1
 - Modulaciona matrica: 8 veza, 13 odredišta, količina sa predznakom, skaliranje drugim izvorom
 - VST3 u test hostu: zvuk, stanje sesije, mono i stereo, 44.1–192 kHz
-- Učitavanje projekata iz 0.3.x bez promjene zvuka
+- Učitavanje projekata iz 0.3.x (sekvencer je u starim projektima isključen) bez promjene zvuka
 - Interfejs sa prikazom odziva, LFO oblika i živih modulacija
 
 ## Napisano, nije testirano

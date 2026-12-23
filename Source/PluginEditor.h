@@ -13,6 +13,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void refresh() { timerCallback(); }
+    void openSequencer() { showPage (true); }
 
 private:
     using State = juce::AudioProcessorValueTreeState;

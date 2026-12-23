@@ -126,10 +126,10 @@ void FilterArchitectEditor::chooseSequenceFile (bool save)
     const auto folder = File::getSpecialLocation (File::userDocumentsDirectory);
     chooser = std::make_unique<FileChooser> (save ? "Save pattern" : "Load pattern",
                                              save ? folder.getChildFile ("Pattern.faseq") : folder, "*.faseq");
-    const int flags = save ? FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting
+    const int mode = save ? FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting
                            : FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles;
 
-    chooser->launchAsync (flags, [this, save, target = steps.getPattern()] (const FileChooser& c)
+    chooser->launchAsync (mode, [this, save, target = steps.getPattern()] (const FileChooser& c)
     {
         const auto file = c.getResult();
         if (file == File()) return;      // korisnik je odustao
