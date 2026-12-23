@@ -1,0 +1,132 @@
+# Izvor fabrickih preseta. Tools/make_presets.py ga pretvara u Source/Presets/FactoryPresets.cpp.
+# Kljucevi su skracenice iz make_presets.py. Sve sto nije navedeno ima pocetnu vrijednost.
+[Classic Analog Filters]
+Round Ladder Bass | A0 c420 r.25 d10
+Open Ladder Lead | A0 c3200 r.45 d6 m1=1>1:.12 l1r5.2
+4012 Brass Swell | A1 c900 r.3 d9 l1r.25 l1s1 m1=1>1:.35
+Dark 4072 Keys | A2 c1400 r.4 d4 sl0
+Silky State Lowpass | A3 c2200 r.35 sl0
+Notch Between | A3 p1 B3 bp1 rt1 bl1 bo14 c700 r.05 l1r.18 m1=1>1:.5
+OTA Chorus Pad | A4 c1800 r.35 d3 l1r.45 l1t.5 m1=1>1:.16
+Rubber Diode | A7 c2600 r.45 d12
+Twin Peaks Screamer | A5 rt1 B5 bl1 bp2 bo-24 c1700 r.6 d14
+Clean Surgical Highpass | A6 p2 c180 r.1 sl3
+Vowel Bandpass | A3 p3 c750 r.6 B3 bp3 bl.5 bo17
+Tight Kick Sub | A0 sl2 c140 r.5 d14 mx.8
+[Deep Resonance]
+Singing Ladder | A0 c660 r.9 d4 m1=1>1:.08 l1r.3
+Whistle Tracker | A5 c1200 r.86 d6 m1=1>1:.3 l1r.12 l1s5 l1g1
+Glass Harmonic | A3 p3 c1760 r.95 sl2 mx.7
+Hollow Comb Body | A6 p1 c900 fa.72 ff146.8 ft.8
+Tuned Resonator D | A4 c5000 r.1 fa.86 ff73.4 ft.65 fs.3
+Minor Third Rings | A3 c3000 rt1 fa.8 ff220 ft.75 sp1 spos261.6 sre.55 smx.6
+Diode Throat | A7 c1500 r.85 d10 m1=1>1:-.15 l1r.7 l1s1
+Two Bells Apart | A3 p3 B3 bp3 bl.5 bo19 c880 r.92 sl2
+Self Playing Filter | A4 c440 r.98 l1s6 l1y1 l1v11 l1g.15 m1=1>1:.2
+Sub Oscillator Kick | A0 c55 r.93 d16 mx.75
+Negative Space | A6 c9000 fa-.85 ff196 ft.55
+Resonant Choir | A3 p3 c600 r.7 sp1 spos220 sre.7 sfo.2
+[Organic Movement]
+Slow Breath | A0 c700 r.35 d3 l1r.08 l1s0 m1=1>1:.35
+Leaves in Wind | A3 p3 c2400 r.4 l1r.6 l1s5 l1g1 m1=1>1:.3 l2r.23 l2s5 l2g1 m2=2>2:.25 l1t.3
+Tidal Ladder | A1 c600 r.4 l1r.05 m1=1>1:.4 l2r.07 l2s1 m2=2>3:.3
+Heartbeat Filter | A4 c500 r.45 l1r1.1 l1s7 m1=1>1:.3 l1u1
+Swimming Phase | A3 p1 B3 bp1 rt1 bl1 bo24 c600 r.05 l1r.25 l1t.5 m1=1>1:.55 fa.55 ff310 ft.7 fs.6
+Drunken Notches | A6 p1 c1000 B6 bp1 rt1 bl1 bo12 sl0 gd.8 gr.7 gl.6 gon0,5
+Warm Rotor | A4 c1600 r.2 l1r5.8 l1t.5 m1=1>1:.1 m2=1>24:.3 d6
+Creaking Boat | A7 c2200 r.6 d8 gd1 gr1.3 gc.5 gl.45 gon0,1,2
+Moth Wings | A5 p2 c900 r.55 l1r13 l1s1 m1=1>1:.55 l2r.5 l2s5 l2g1 m2=2>1:.3
+Undertow | A0 B3 bl.5 bp2 c500 r.4 bo24 l1r.11 m1=1>5:.8 m2=1>1:.2
+Living Room Tape | A2 c3500 r.15 st3 sd9 sc.3 so-.25 gd.5 gr2 gl.12 gon0
+Cloud Shadow | A3 c2600 r.25 l1r.04 l1s1 m1=1>4:.45 m2=1>1:-.2
+[Rhythmic Sequences]
+Sixteenth Gatekeeper | A0 c300 r.3 q1 cut=9,-,5,-,9,-,3,6 la.6 qg.6 qk0
+Acid Diagram | A7 c900 r.72 d12 st4 sd10 q1 cut=-2,1,6,-3,0,4,-2,9,-4,5,0,2,7,-1,4,9 res=0,0,0,5,0,0,0,8 tr=0,0,0,2 la.45 lr.3 qtr0 qg.85
+Dotted Conversation | A4 c800 r.45 q1 qv10 cut=7,-4,3,8,-6 qst5 qtr2 qti.5
+Eighth Note Vowels | A3 p3 c700 r.65 q1 qv11 cut=-6,4,0,8,-3,5,2,-8 qtr2 qti.35
+Swing Shuffle Drive | A5 c1400 r.45 d6 q1 qsw.55 cut=6,-3,2,-5 dri=9,0,4,0 ld.6
+Pendulum | A1 c900 r.4 q1 qdi2 qv11 qst8 cut=-9,-7,-4,-1,2,5,7,9 qtr1 qti1
+Random Walk Home | A4 c900 r.5 q1 qdi3 qst12 cut=-7,-5,-3,-1,0,2,3,5,6,7,8,9 qtr0 qp.85
+Half Time Dub | A0 c450 r.55 d8 q1 qv8 cut=9,-5,2,-7 qtr2 qti.8 fa.55 ff98 ft.4
+Polymeter Seven | A3 c1000 r.5 q1 qst7 cut=8,-2,4,-6,1,6,-4 mor=0,9,0,0,9,0,0 B7 bl.1 lm.9
+Tremolo Machine | A6 c18000 r0 sl0 q1 qv14 qst4 cut=-9,3,-9,-2 la1 l1y1 l1v11
+Stutter Highpass | A6 p2 c200 r.3 q1 cut=0,0,9,0,4,0,9,7 qst16 pro=9,9,5,9,9,9,6,4 la.9
+Clockwork Comb | A4 c6000 r.1 q1 fb=9,0,5,0,0,9,0,3 lf.75 ff164.8 ft.7
+[Experimental Textures]
+Liquid Wire | A5 c1100 r.8 d8 l1r180 m1=1>1:.75 m2=2>1:.35 l2r.35 l2s5 l2g1
+FM Gravel | A7 c1200 r.6 d10 l1r97 l1s4 m1=1>1:.45 mx.75
+Ring of Teeth | A6 c1800 r.6 d12 l1r430 m1=1>1:.9 mx.8
+Broken Radio | A5 p3 c1700 r.55 d14 l1r14 l1s6 m1=1>1:.35 st2 sd18 so.2
+Insect Colony | A3 p3 c4200 r.85 sl2 l1r23 l1s6 m1=1>1:.3 l2r.4 l2s5 m2=2>10:.6
+Melting Metal | A6 c7000 fa.8 ff330 l1r.13 l1s5 l1g1 m1=1>16:.5 ft.8
+Scrambled Signal | A4 c1500 r.5 q1 qdi4 qst13 cut=9,-8,6,-5,8,-9,3,-2 rsp=0,9,3,6,0,2 lp.8 qh.6
+Paper Shredder | A7 c3000 r.5 st5 sd16 sc.6 l1r31 l1s5 m1=1>18:.7 mx.7
+Magnetic Folding | A0 c1300 r.45 st5 sd8 sc.2 l1r.3 m1=1>17:.5 m2=1>1:.25
+Quantum Notches | A6 p1 c500 B6 bp1 rt1 bl1 bo15 sl1 l1r.9 l1s6 l1g.4 m1=1>1:.45 m2=1>6:.4 fa.5 ff440
+Overtone Ladder | A0 c220 r.82 q1 qv12 cut=0,4,7,9,7,4,2,-3 qtr0 qst8 la.55
+Crosswired | A5 B7 rt1 bl.7 c900 r.55 d8 l1r55 m1=1>5:.8 l2r.33 m2=2>1:.35
+[Spectral Transformations]
+Freeze Ready Glow | A3 c9000 sp1 spos523 sfo.25 sre.35 w1.3
+Down Shifted Ghost | A6 c14000 sp1 ssh-65 smx.7
+Bell Factory | A6 c15000 sp1 ssh173 sre.45 spos400
+Barber Pole Drift | A6 c16000 sp1 ssh4 smx.5 l1r.1 m1=1>20:.003
+Small Giant | A6 c16000 sp1 sde.8
+Big Dwarf | A6 c16000 sp1 sde-.75 so0
+Harmonic Skeleton | A6 c16000 sp1 spos110 sre.95 sz2
+Moving Prism | A6 c16000 sp1 spos900 sfo.8 l1r.12 m1=1>19:.5 sz1
+Shift Ladder Echo | A0 c2500 r.4 sp1 ss1 ssh320 smx.45
+Tuned Rain | A3 c7000 sp1 spos329.6 sre.8 q1 qv8 lsp0 m1=1>19:.12 l1s6 l1y1 l1v8 sz2
+Formant Traveller | A4 c6000 r.2 sp1 sde.1 l1r.2 l1s1 m1=1>21:.7
+Crystal Saturator | A6 c12000 sp1 ssh55 sre.5 spos700 st4 sd15 sc.4
+[Industrial / Noise]
+Sheet Metal Press | A5 c1300 r.55 d16 fa.75 ff61 fd8 ft.7 st2 sd16
+Diesel Loop | A7 c1500 r.5 d14 fm0 fa.45 ff48 ft.45 st4 sd14
+Angle Grinder | A5 p2 c900 r.7 d12 st5 sd12 sc.4 l1r17 l1s1 m1=1>1:.25
+Concrete Mixer | A1 c800 r.4 d18 st2 sd20 l1r2.2 l1s7 m1=1>1:.4 fa-.6 ff37
+Failing Relay | A5 c2000 r.6 d10 q1 qv16 qst11 cut=9,-9,9,-9,0,9,-9,4 qg.4 qk0 pro=9,6,9,4,9,3,9 st2 sd12
+Furnace Breath | A0 c500 r.6 d20 st3 sd18 sc.8 l1r.17 m1=1>1:.35 fm0 fa.35 ff55
+Static Discharge | A5 p3 c3800 r.5 d18 l1r60 l1s6 m1=1>1:.5 st5 sd10 mx.8
+Riveter | A7 c1100 r.6 d10 q1 qv14 cut=9,-6,-6,5 fb=9,0,0,6 lf.8 ff92 fd6 st2 sd10
+Chain Conveyor | A6 c5000 fa.88 ff415 ft.9 l1y1 l1v11 l1s4 m1=1>16:.25 st4 sd12
+Pressure Valve | A5 p2 c600 r.5 d8 l1y1 l1v8 l1s3 l1g.1 m1=1>1:.55 st3 sd14
+Bitter Coil | A2 c3000 r.75 d14 st5 sd14 sc.1 so-.4 fm0 fa.4 ff130
+Warehouse Drums | A1 c4500 r.2 d8 fa.5 ff82.4 ft.35 fd4 st3 sd12 sc.4 mx.85
+[Ambient / Evolving]
+Endless Horizon | A3 c1500 r.3 ge.7 gt180 gon0,3 gl.5 l1r.05 l1t.6 m1=1>1:.45 w1.6 fa.6 ff82.4 ft.6 fs.9
+Fog Bank | A0 c600 r.2 sp1 spos300 sfo.35 gd.6 gr.1 gon0,6 gl.5
+Polar Night | A2 c900 r.45 l1r.06 l1s5 l1g1 l1t.4 m1=1>1:.3 fa.6 ff110 ft.35 fs.8
+Underwater Cathedral | A4 c700 r.5 fa.7 ff65.4 ft.3 fs1 l1r.09 m1=1>1:.3 w1.4
+Slow Glacier | A6 c12000 sp1 sde0 sre.4 spos180 ge.8 gt300 gon6,0 gl.7 sz2
+Aurora Curtain | A3 p3 B3 bp3 bl.5 bo12 c1200 r.55 l1r.07 l1t.5 m1=1>1:.4 l2r.05 m2=2>6:.25 w1.5
+Warm Drone Bed | A0 c380 r.35 d8 fa.82 ff55 ft.4 st0 mb120
+Halo Notches | A3 p1 c1800 B3 bp1 rt1 bl1 bo-19 sl0 l1r.05 l1t.3 m1=1>1:.35 l2r.08 m2=2>6:.4
+Dust in Light | A6 p2 c1200 r.2 l1r.15 l1s5 l1g1 m1=1>1:.3 sp1 ssh12 smx.35 w1.6
+Memory of Strings | A4 c2200 r.3 fa.75 ff146.8 ft.55 fs.6 fx.6 gd.5 gr.15 gon0,5 gl.3
+Deep Space Hum | A1 c260 r.6 d6 sp1 ss1 ssh-120 sde-.5 smx.5 l1r.04 m1=1>1:.25
+Morning Mist | A3 c3400 r.15 sl0 B3 bp2 bl1 rt1 bo-30 gd.7 gr.08 gon0,3,7 gl.4 w1.5
+[Generative]
+Weather System | A0 c800 r.4 gd.9 gr.3 gl.7 gon0,1,2
+Coin Toss Filter | A5 c1100 r.55 gd1 gr3 gc.4 gl.7 gon0,1
+Evolving Sequence | A4 c800 r.5 q1 cut=6,-3,2,8,-5,4,0,-7 qev.8 qtr1 qh.3
+Maybe Rhythm | A7 c1300 r.6 d8 q1 cut=9,-4,5,-7,8,2,-5,7 qp.55 qg.7 qtr2
+Self Editing Patch | A3 c1000 r.45 B5 bl.3 ge1 gt45 gl.8 gon0,1,3,4
+Two Dice | A4 c1200 r.5 l1y1 l1v11 l1s6 l1g.3 m1=1>1:.4 l2y1 l2v8 l2s6 l2g.5 m2=2>2:.4 m3=2>5:.5 B7 bl.3
+Wandering Resonator | A6 c9000 fa.75 ff220 ft.6 gd.8 gr.5 gon5,0 gl.35 l1r.21 l1s5 l1g1 m1=1>16:.25
+Mutation Chain | A5 c1000 r.5 d6 q1 qv11 qst9 qdi3 cut=8,-6,3,-9,5,0,7,-3,9 dri=0,9,0,4 ld.5 qev1 qtr2
+Fractal Pulse | A3 p3 c900 r.6 q1 qv14 qst5 cut=9,-5,4,-8,6 l1y1 l1v5 l1s6 l1g1 m1=1>14:-.6 m2=1>1:.2
+Unstable Orbit | A0 B2 bl.5 c900 r.5 l1r.31 m1=1>1:.35 l2r.19 l2s5 m2=2>10:.8 m3=1>11:.5 gd.4 gon4 gr.4
+Chance Bells | A3 p3 c1400 r.93 sl2 l1y1 l1v11 l1s6 m1=1>1:.35 gd.6 gc.3 gr2 gon0 gl.3
+Garden of Filters | A2 B3 bl.5 bp3 bo7 c1100 r.45 ge.6 gt90 gd.4 gr.25 gl.6 gon0,3,4,7
+[Cinematic Sound Design]
+Approaching Storm | A0 c250 r.35 d12 ge1 gt30 gl.8 gon0,2 st3 sd8 mb100
+Trailer Downer | A0 c1600 r.5 d10 l1r.05 l1s3 m1=1>1:.6 l1p.05 st3 sd10
+Alien Dialogue | A3 p3 c900 r.6 sp1 ssh-38 sde.45 l1r3.1 l1s5 m1=1>1:.3
+Behind the Wall | A6 sl3 c380 r.05 fa.45 ff90 ft.2 w.3
+Old Telephone | A6 p3 c1300 r.15 sl2 st2 sd12 w0
+Time Suspended | A3 c4000 r.2 sp1 sz2 spos440 sre.5 sfo.2 ssh1.5 w1.5
+Hero Impact | A1 c5000 r.2 d14 st3 sd14 sc.35 fa.4 ff41.2 ft.3 mb110
+Machine Awakening | A5 c400 r.6 d10 l1r.06 l1s2 m1=1>1:.55 l2r7 l2s4 l2g.2 m2=2>1:.12 fa.6 ff73.4
+Hall of Mirrors | A6 c11000 fa.7 ff587 ft.75 fs1 sp1 ssh7 smx.4 w1.6
+Dream Sequence | A4 c1800 r.35 l1r.12 l1t.5 m1=1>1:.3 sp1 sde.25 smx.5 gd.4 gon7,0 gr.2
+Submarine Radar | A3 p3 c1500 r.94 sl2 l1r.5 l1s3 m1=1>1:.18 fa.7 ff370 ft.5 fx.5
+Final Descent | A7 c2400 r.6 d12 l1r.04 l1s3 m1=1>1:.55 m2=1>20:-.4 sp1 ssh0 st4 sd10

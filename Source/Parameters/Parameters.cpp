@@ -285,6 +285,8 @@ AudioProcessorValueTreeState::ParameterLayout createLayout()
         l.add (std::make_unique<AudioParameterBool> (v6 (id::randomGroup (i)), "Randomize " + randomGroupNames()[i], i < 2, still));
     l.add (std::make_unique<AudioParameterFloat> (v6 (id::rndIntensity), "Randomize Intensity", unit, 0.6f, AudioParameterFloatAttributes (pct).withAutomatable (false)));
     l.add (std::make_unique<AudioParameterFloat> (v6 (id::rndRange), "Randomize Range", unit, 0.25f, AudioParameterFloatAttributes (pct).withAutomatable (false)));
+    // Dodato u 1.0.0 (versionHint 7).
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { id::keyTrack, 7 }, "Key Tracking", unit, 0.0f, pct));
     return l;
 }
 
@@ -293,7 +295,7 @@ Reader::Reader (AudioProcessorValueTreeState& s)
     const auto g = [&s] (const String& n) { auto* p = s.getRawParameterValue (n); jassert (p != nullptr); return p; };
     modelA = g (id::modelA); modelB = g (id::modelB); blend = g (id::blend); cutoff = g (id::cutoff);
     resonance = g (id::resonance); drive = g (id::drive); response = g (id::response); slope = g (id::slope);
-    input = g (id::input); output = g (id::output); mix = g (id::mix); quality = g (id::quality); bypass = g (id::bypass);
+    input = g (id::input); output = g (id::output); mix = g (id::mix); quality = g (id::quality); bypass = g (id::bypass); keyTrack = g (id::keyTrack);
     routing = g (id::routing); offsetB = g (id::offsetB); responseB = g (id::responseB); lfo2Link = g (id::lfo2Link);
     for (int i = 0; i < 2; ++i)
         lfos[i] = { g (id::lfo (i, "rate")), g (id::lfo (i, "depth")), g (id::lfo (i, "glide")), g (id::lfo (i, "phase")),
@@ -327,7 +329,7 @@ fa::dsp::EngineParams Reader::read() const noexcept
     e.modelA = (fa::dsp::FilterModel) i (modelA); e.modelB = (fa::dsp::FilterModel) i (modelB);
     e.blend = f (blend); e.cutoffHz = f (cutoff); e.resonance = f (resonance); e.driveDb = f (drive);
     e.response = f (response); e.slope = (fa::dsp::Slope) i (slope); e.inputDb = f (input); e.outputDb = f (output);
-    e.mix = f (mix); e.oversamplingStages = i (quality) + 1; e.bypass = f (bypass) > 0.5;
+    e.mix = f (mix); e.oversamplingStages = i (quality) + 1; e.bypass = f (bypass) > 0.5; e.keyTrack = f (keyTrack);
     e.routing = (fa::dsp::FilterRouting) i (routing); e.offsetB = f (offsetB); e.responseB = f (responseB);
     e.mod.lfo2Linked = f (lfo2Link) > 0.5;
     for (int n = 0; n < 2; ++n)

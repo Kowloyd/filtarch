@@ -6,11 +6,13 @@ int main (int argc, char** argv)
     if (argc < 2) return 2;
     juce::ScopedJuceInitialiser_GUI init;
     FilterArchitectProcessor p; p.prepareToPlay (48000, 512);
-    int page = 0;
+    int page = 0; bool classic = false;
     p.sequences[0].set (fa::dsp::randomizePattern ({}, { true, true, true, true, true, true, true }, 7));
     for (int i = 3; i < argc; ++i)
     {
         if (const juce::String s (argv[i]); s.startsWith ("page")) { page = s.getTrailingIntValue(); continue; }
+        if (const juce::String s (argv[i]); s == "classic") { classic = true; continue; }
+        if (const juce::String s (argv[i]); s.startsWith ("preset:")) { for (int k = 0; k < (int) p.presets.all().size(); ++k) if (p.presets.all()[(size_t) k].name == s.substring (7)) p.presets.load (k); continue; }
         if (const juce::String s (argv[i]); s.startsWith ("lock:")) { p.setLocked (s.substring (5), true); continue; }
         const auto a = juce::StringArray::fromTokens (argv[i], "=", "");
         if (auto* q = p.state.getParameter (a[0])) q->setValueNotifyingHost (q->convertTo0to1 (a[1].getFloatValue()));
@@ -26,7 +28,8 @@ int main (int argc, char** argv)
     std::unique_ptr<juce::AudioProcessorEditor> ed { p.createEditor() };
     auto* editor = dynamic_cast<FilterArchitectEditor*> (ed.get());
     editor->openPage (page);
-    for (int i = 0; i < 3; ++i) editor->refresh();
+    if (classic) editor->useClassic (true);
+    for (int i = 0; i < 7; ++i) editor->refresh();
     const float s = argc > 2 ? juce::String (argv[2]).getFloatValue() : 1.0f;
     const auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, s);
     juce::File f = juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]); f.deleteFile();

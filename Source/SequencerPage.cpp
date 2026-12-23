@@ -80,11 +80,12 @@ void FilterArchitectEditor::buildSequencerPage()
 void FilterArchitectEditor::showPage (Page wanted)
 {
     page = wanted;
-    modulationPage.setVisible (page == Page::Modulation);
-    sequencerPage.setVisible (page == Page::Sequencer);
-    drivePage.setVisible (page == Page::Drive);
-    spectralPage.setVisible (page == Page::Spectral);
-    motionPage.setVisible (page == Page::Motion);
+    background = {};
+    modulationPage.setVisible (! shownClassic && page == Page::Modulation);
+    sequencerPage.setVisible (! shownClassic && page == Page::Sequencer);
+    drivePage.setVisible (! shownClassic && page == Page::Drive);
+    spectralPage.setVisible (! shownClassic && page == Page::Spectral);
+    motionPage.setVisible (! shownClassic && page == Page::Motion);
     modulationTab.setToggleState (page == Page::Modulation, dontSendNotification);
     sequencerTab.setToggleState (page == Page::Sequencer, dontSendNotification);
     driveTab.setToggleState (page == Page::Drive, dontSendNotification);

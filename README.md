@@ -1,8 +1,10 @@
 # Filter Architect
 
-Višemodelni filter za muzičku produkciju, C++20 i JUCE 8. Verzija 0.8.0: osam modela filtera, dva filtera paralelno ili serijski, dva LFO-a, modulaciona matrica, sekvencer sa 32 koraka, feedback, saturacija, spektralni procesor, stereo i generativni modul.
+Višemodelni filter za muzičku produkciju, C++20 i JUCE 8. Verzija 1.0.0: 120 fabričkih preseta, osam modela filtera, dva filtera paralelno ili serijski, dva LFO-a, modulaciona matrica, sekvencer sa 32 koraka, feedback, saturacija, spektralni procesor, stereo i generativni modul, MIDI Learn, Classic i puni prikaz.
 
 ![Interfejs](Docs/interface.png)
+
+![Classic prikaz](Docs/classic.png)
 
 ![Sekvencer](Docs/sequencer.png)
 
@@ -59,6 +61,7 @@ Samo DSP jezgro, bez JUCE-a: dodaj `-DFA_BUILD_PLUGIN=OFF` pri konfiguraciji.
 
 - [DSP arhitektura](Docs/DSP.md)
 - [Parametri](Docs/PARAMETERS.md)
+- [Preseti i MIDI](Docs/PRESETS.md)
 - [Status funkcija](Docs/STATUS.md)
 
 ## Licence

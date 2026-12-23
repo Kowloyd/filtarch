@@ -16,12 +16,13 @@ public:
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
     void refresh() { timerCallback(); }
+    void useClassic (bool classic) { proc.classicView = classic; applyView(); }
     void openPage (int index) { showPage ((Page) juce::jlimit (0, 4, index)); }
 
 private:
     enum class Page { Modulation, Sequencer, Drive, Spectral, Motion };
     using State = juce::AudioProcessorValueTreeState;
-    static constexpr int kW = 1150, kH = 820;
+    static constexpr int kW = 1150, kH = 820, kClassicH = 452;
 
     struct Knob
     {
@@ -68,6 +69,15 @@ private:
     void layoutSpectralPage();
     void buildMotionPage();
     void layoutMotionPage();
+    void buildPresetBar();
+    void showPresetMenu();
+    void showPresetActions();
+    void askPresetName (bool renaming);
+    void choosePresetFile (bool exporting);
+    void report (const juce::Result&);
+    void updatePresetBar (const fa::dsp::EngineParams&);
+    void applyView();
+    void drawBackground (juce::Graphics&);
     void selectLane (int lane);
     void selectPattern (int index);
     void changePattern (bool mutate);
@@ -81,7 +91,7 @@ private:
     juce::Component modulationPage, sequencerPage, drivePage, spectralPage, motionPage;
     juce::Component* host = &content;                  // gdje add* funkcije stavljaju kontrole
     fa::ui::ResponseDisplay display;
-    Knob cutoff, resonance, drive, response, blend, offsetB, responseB, input, output, mix;
+    Knob cutoff, resonance, drive, response, blend, offsetB, responseB, input, output, mix, keyTrack;
     Choice modelA, modelB, routing, slope, quality;
     LfoPanel lfos[2];
     Toggle lfo2Link, bypass;
@@ -121,6 +131,14 @@ private:
     Toggle genOn[fa::dsp::kNumGenTargets], rndGroup[fa::presets::kNumRandomGroups];
     juce::TextButton genRestart { "Restart" }, randomAll { "Randomize all" }, randomSelected { "Randomize selected" }, randomUndo { "Undo" };
     juce::Label lockHint;
+
+    // Traka preseta i Classic prikaz
+    juce::TextButton presetPrevious { "<" }, presetNext { ">" }, presetName { "Init" }, presetSave { "Save" }, presetMore { "..." }, viewButton { "Classic view" };
+    Knob classicRate, classicAmount;
+    juce::Label classicNote;
+    bool shownClassic = false;
+    int presetTick = 0;
+    juce::Image background;                   // metal se crta jednom, pa samo kopira
 
     std::vector<juce::Slider*> knobs;         // za oznaku zakljucavanja
     juce::Label slopeNote;

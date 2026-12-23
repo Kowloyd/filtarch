@@ -51,12 +51,34 @@ void HardwareLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, in
 
     const float k = r * 0.76f;
     const auto body = Rectangle<float> (k * 2, k * 2).withCentre (c);
-    g.setColour (colours::knob);
+    // Sjenka, nareckani rub i blago ispupcena kapa.
+    g.setColour (Colours::black.withAlpha (0.35f));
+    g.fillEllipse (body.translated (0.0f, k * 0.09f).expanded (1.0f));
+    g.setGradientFill (ColourGradient (Colour (0xff3d4144), c.x, body.getY(), Colour (0xff0d0e0f), c.x, body.getBottom(), false));
     g.fillEllipse (body);
-    g.setColour (colours::edge);
-    g.drawEllipse (body.reduced (0.75f), 1.5f);
-    g.drawEllipse (body.reduced (k * 0.3f), 1.0f);
+    if (k > 18.0f)
+    {
+        const int teeth = 36;
+        g.setColour (Colours::black.withAlpha (0.45f));
+        for (int i = 0; i < teeth; ++i)
+        {
+            const float a = angle + MathConstants<float>::twoPi * (float) i / (float) teeth;
+            const Point<float> d (std::sin (a), -std::cos (a));
+            g.drawLine ({ c + d * (k * 0.86f), c + d * (k * 0.98f) }, 1.0f);
+        }
+    }
+    const auto cap = body.reduced (k * 0.17f);
+    g.setGradientFill (ColourGradient (Colour (0xff2e3134), cap.getX(), cap.getY(), Colour (0xff141516), cap.getRight(), cap.getBottom(), false));
+    g.fillEllipse (cap);
+    g.setColour (Colours::white.withAlpha (0.10f));
+    g.drawEllipse (cap.reduced (0.5f), 1.0f);
 
+    if (s.getProperties().contains ("learn"))
+    {
+        g.setColour (colours::lamp);
+        g.setFont (FontOptions (jmax (9.0f, k * 0.42f), Font::bold));
+        g.drawText ("CC?", body, Justification::centred, false);
+    }
     if (s.getProperties().contains ("locked"))      // mali katanac u sredini dugmeta
     {
         const float u = jmax (3.0f, k * 0.13f);
@@ -91,6 +113,11 @@ void HardwareLookAndFeel::drawToggleButton (Graphics& g, ToggleButton& b, bool, 
 {
     auto area = b.getLocalBounds().toFloat();
     const auto lamp = area.removeFromLeft (area.getHeight()).withSizeKeepingCentre (12, 12);
+    if (b.getToggleState())
+    {
+        g.setGradientFill (ColourGradient (colours::lamp.withAlpha (0.35f), lamp.getCentreX(), lamp.getCentreY(), colours::lamp.withAlpha (0.0f), lamp.getCentreX(), lamp.getCentreY() + 11.0f, true));
+        g.fillEllipse (lamp.expanded (5.0f));
+    }
     g.setColour (b.getToggleState() ? colours::lamp : colours::knob);
     g.fillEllipse (lamp);
     g.setColour (colours::edge);

@@ -103,6 +103,12 @@ Trake: `cutoff`, `resonance`, `drive`, `response`, `morph`, `mod_depth`, `feedba
 Ciljevi: `cutoff`, `resonance`, `drive`, `response`, `morph`, `feedback`, `spec_position`, `width`.
 Grupe: `filter`, `modulation`, `sequencer`, `feedback`, `saturation`, `spectral`. Zaključani parametri se čuvaju u stanju plugina.
 
+## Dodato u 1.0.0
+
+| ID | Naziv | Opseg | Početno | Automatizacija |
+|---|---|---|---|---|
+| `key_track` | Key Tracking | 0–100 % | 0 % | da |
+
 Podjele za taktove podrazumijevaju 4/4. Izvori i odredišta nisu automatizabilni, pa se liste mogu širiti bez uticaja na stare projekte.
 
 `Response` zamjenjuje odvojene parametre Filter Type i Morph iz specifikacije.

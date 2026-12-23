@@ -34,6 +34,16 @@ jobs:
           name: FilterArchitect-Windows
           path: dist
           if-no-files-found: error
+      - name: Provjera u hostu (pluginval)
+        shell: pwsh
+        timeout-minutes: 25
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.3/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip pluginval
+          $vst = (Resolve-Path "dist/Filter Architect.vst3").Path
+          $p = Start-Process (Resolve-Path pluginval/pluginval.exe).Path -ArgumentList '--strictness-level','8','--timeout-ms','300000','--verbose','--validate',"`"$vst`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput pluginval.log
+          Get-Content pluginval.log -Tail 150
+          if ($p.ExitCode -ne 0) { throw "pluginval: $($p.ExitCode)" }
 
   macos:
     if: inputs.platform == 'macos' || inputs.platform == 'all'

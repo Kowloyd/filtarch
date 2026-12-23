@@ -80,5 +80,66 @@ int main()
 
     const int l4 = p.getLatencySamples(); set (p, id::quality, 0); check (l4 == 5 && p.getLatencySamples() == 4, "latencija prati oversampling");
     set (p, id::quality, 1); set (p, id::specOn, 1); check (p.getLatencySamples() == 2048 + 10, "latencija prati spektralni modul"); set (p, id::specSize, 2); check (p.getLatencySamples() == 4096 + 10, "latencija prati rezoluciju"); set (p, id::specOn, 0); check (p.getLatencySamples() == 5, "iskljucen modul ne dodaje latenciju");
+
+    {   // Fabricki preseti: svaki se ucitava, zvuci bezbjedno i ne dira podesavanja projekta.
+        FilterArchitectProcessor q; q.setPlayConfigDetails (2, 2, 48000, 512); q.prepareToPlay (48000, 512);
+        const auto& list = fa::presets::factoryPresets(); std::set<String> names; std::map<String, int> groups; bool valid = true, applied = true, clean = true; float peak = 0, quietest = 1e9f;
+        set (q, id::quality, 0); set (q, id::rndIntensity, 0.33f);
+        for (int i = 0; i < (int) list.size(); ++i)
+        {
+            const auto& f = list[(size_t) i]; names.insert (f.name); ++groups[f.category];
+            applied = applied && q.presets.load (i) && q.presets.currentName() == f.name; clean = clean && ! q.presets.isModified();
+            for (const auto& pair : StringArray::fromTokens (String (f.parameters), " ", ""))
+            {
+                const auto n = pair.upToFirstOccurrenceOf ("=", false, false); auto* x = q.state.getParameter (n); const float v = pair.fromFirstOccurrenceOf ("=", false, false).getFloatValue();
+                const bool good = x != nullptr && std::abs (get (q, n) - v) < 0.002f + std::abs (v) * 0.002f && ! fa::presets::PresetManager::isSessionParameter (n);
+                if (! good) std::cout << "        " << f.name << ": " << pair << " -> " << (x ? String (get (q, n)) : String ("nepoznat")) << std::endl; valid = valid && good;
+            }
+            AudioBuffer<float> a (2, 512); MidiBuffer none; Random rnd (5); float level = 0;
+            for (int b = 0; b < 40; ++b) { for (int k = 0; k < 512; ++k) for (int c = 0; c < 2; ++c) a.setSample (c, k, 0.3f * std::sin (0.014f * (float) (b * 512 + k)) + 0.3f * (rnd.nextFloat() - 0.5f)); q.processBlock (a, none); const float mag = a.getMagnitude (0, 512); peak = std::isfinite (mag) ? jmax (peak, mag) : 1e9f; if (b > 20) level = jmax (level, mag); }
+            quietest = jmin (quietest, level);
+        }
+        bool even = true; for (const auto& [g, n] : groups) { ignoreUnused (g); even = even && n == 12; }
+        check (list.size() == 120 && names.size() == 120 && groups.size() == 10 && even, "120 fabrickih preseta, 10 grupa po 12, sva imena razlicita");
+        check (valid && applied && clean, "svaka vrijednost iz preseta je stigla do parametra");
+        check (peak <= 1.0001f && quietest > 0.01f, "preseti ne prelaze 0 dBFS i nisu tihi, vrh " + String (peak, 3) + ", najtisi " + String (quietest, 3));
+        check (get (q, id::quality) < 0.5f && std::abs (get (q, id::rndIntensity) - 0.33f) < 0.01f, "preseti ne mijenjaju kvalitet, limiter i Randomize");
+        q.presets.load (0); q.presets.step (-1); check (q.presets.currentName() != list[0].name, "prethodni preset ide u krug"); q.presets.step (1); check (q.presets.currentName() == list[0].name, "sljedeci preset se vraca na pocetak");
+    }
+
+    {   // Korisnicki preseti u privremenom folderu.
+        const auto dir = File::getSpecialLocation (File::tempDirectory).getNonexistentChildFile ("fa-presets", ""); FilterArchitectProcessor q; auto& u = q.presets; u.setFolder (dir);
+        u.load (3); check (u.save().failed() && u.rename ("x").failed() && u.remove().failed(), "fabricki preset je zasticen");
+        set (q, id::cutoff, 777); check (u.isModified(), "izmjena je oznacena"); auto d = q.sequences[1].get(); d[2].value[0] = 0.5f; q.sequences[1].set (d);
+        check (u.saveAs ("Moj zvuk", false).wasOk() && u.currentIsUser() && ! u.isModified(), "Save As"); check (u.saveAs ("Moj zvuk", false).failed() && u.saveAs ("  ", false).failed(), "postojece ime i prazno ime se odbijaju");
+        set (q, id::cutoff, 888); check (u.save().wasOk() && ! u.isModified(), "Save"); q.setLocked (id::drive, true); set (q, id::limiter, 0);
+        u.loadInitial(); check (std::abs (get (q, id::cutoff) - 888) > 50, "Init"); u.load ((int) u.all().size() - 1);
+        check (std::abs (get (q, id::cutoff) - 888) < 0.5f && std::abs (q.sequences[1].get()[2].value[0] - 0.5f) < 1e-5f && get (q, id::limiter) < 0.5f && q.isLocked (id::drive), "ucitavanje vraca zvuk i obrasce, a katanac i limiter ostaju");
+        MemoryBlock mb; set (q, id::cutoff, 900); q.classicView = true; q.getStateInformation (mb); FilterArchitectProcessor w; w.presets.setFolder (dir); w.setStateInformation (mb.getData(), (int) mb.getSize()); check (w.presets.currentName() == "Moj zvuk" && w.presets.currentIsUser() && w.presets.isModified() && w.classicView && std::abs (get (w, id::cutoff) - 900) < 0.5f, "projekat pamti ime preseta, izmjenu i prikaz");
+        check (u.rename ("Drugo ime").wasOk() && u.currentName() == "Drugo ime" && ! dir.getChildFile ("Moj zvuk.fapreset").exists(), "Rename");
+        const auto out = dir.getSiblingFile (dir.getFileName() + "-izvoz.fapreset"); check (u.exportTo (out).wasOk() && u.import (out).wasOk() && u.currentName() == out.getFileNameWithoutExtension() && std::abs (get (q, id::cutoff) - 900) < 0.5f, "Export i Import");
+       #if JUCE_LINUX
+        File ("~/.local/share/Trash/files").createDirectory();   // server bez radne povrsine nema korpu
+       #endif
+        const auto doomed = dir.getChildFile (u.currentName() + ".fapreset"); check (doomed.existsAsFile() && u.remove().wasOk() && ! doomed.exists() && ! u.currentIsUser(), "Delete");
+        out.replaceWithText ("nije preset"); const auto count = u.all().size(); check (u.import (out).failed() && u.all().size() == count, "neispravan fajl se odbija"); out.deleteFile(); dir.deleteRecursively();
+    }
+
+    {   // MIDI: note za Key Tracking i MIDI Learn.
+        FilterArchitectProcessor q; q.setPlayConfigDetails (2, 2, 48000, 512); q.prepareToPlay (48000, 512); AudioBuffer<float> a (2, 512);
+        const auto send = [&] (const MidiMessage& msg) { MidiBuffer mm; mm.addEvent (msg, 0); a.clear(); q.processBlock (a, mm); };
+        const auto level = [&] (int noteNumber) { set (q, id::cutoff, 500); set (q, id::keyTrack, 1); send (MidiMessage::noteOn (1, noteNumber, 0.8f)); float r = 0; MidiBuffer none; for (int b = 0; b < 60; ++b) { for (int k = 0; k < 512; ++k) for (int c = 0; c < 2; ++c) a.setSample (c, k, 0.2f * (float) std::sin (MathConstants<double>::twoPi * 1000 * (b * 512 + k) / 48000)); q.processBlock (a, none); r = a.getRMSLevel (0, 0, 512); } return Decibels::gainToDecibels (r); };
+        const float up = level (84), mid = level (60); check (up - mid > 15, "Key Tracking: dvije oktave vise otvara filter za " + String (up - mid, 1) + " dB");
+        q.learnMidi (id::resonance); send (MidiMessage::controllerEvent (1, 123, 0)); q.pollMidiControllers(); check (q.learningParameter().isNotEmpty(), "sistemska MIDI poruka ne zavrsava ucenje");
+        send (MidiMessage::controllerEvent (1, 74, 127)); q.pollMidiControllers(); check (q.midiControllerFor (id::resonance) == 74 && q.state.getParameter (id::resonance)->getValue() > 0.999f, "MIDI Learn veze kontroler");
+        q.presets.load (0); check (q.midiControllerFor (id::resonance) == 74, "preset ne brise MIDI veze"); MemoryBlock mb; q.getStateInformation (mb); FilterArchitectProcessor w; w.setStateInformation (mb.getData(), (int) mb.getSize()); check (w.midiControllerFor (id::resonance) == 74, "MIDI veza se cuva sa projektom");
+        q.forgetMidi (id::resonance); check (q.midiControllerFor (id::resonance) == -1, "MIDI veza se brise");
+    }
+
+    {   // Editor: sve stranice i oba prikaza bez hosta.
+        FilterArchitectProcessor q; q.prepareToPlay (48000, 512); std::unique_ptr<AudioProcessorEditor> e { q.createEditor() }; auto* f = dynamic_cast<FilterArchitectEditor*> (e.get()); const int full = e->getHeight();
+        f->useClassic (true); const int small = e->getHeight(); for (int i = 0; i < 5; ++i) { f->openPage (i); f->refresh(); } f->useClassic (false); check (small < full && e->getHeight() == full, "Classic prikaz mijenja samo velicinu i vraca se");
+    }
+
     std::cout << failures << " neuspjelih" << std::endl; return failures ? 1 : 0;
 }

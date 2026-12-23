@@ -22,7 +22,7 @@ inline constexpr auto modelA = "filter_model_a", modelB = "filter_model_b", blen
     specShift = "spec_shift", specDeform = "spec_deform", specMix = "spec_mix",
     stMode = "st_mode", stWidth = "st_width", stMono = "st_mono_below",
     genDrift = "gen_drift", genRate = "gen_rate", genChance = "gen_chance", genEvolve = "gen_evolve",
-    genTime = "gen_time", genLimit = "gen_limit", rndIntensity = "rnd_intensity", rndRange = "rnd_range",
+    genTime = "gen_time", genLimit = "gen_limit", rndIntensity = "rnd_intensity", rndRange = "rnd_range", keyTrack = "key_track",
     mix = "mix", quality = "quality", bypass = "bypass";
 
 // "lfo1_rate" ... "lfo2_unipolar"; "mod1_source" ... "mod8_scale"
@@ -53,7 +53,7 @@ public:
     explicit Reader (juce::AudioProcessorValueTreeState&);
     fa::dsp::EngineParams read() const noexcept;
 private:
-    std::atomic<float>*modelA,*modelB,*blend,*cutoff,*resonance,*drive,*response,*slope,*input,*output,*mix,*quality,*bypass,
+    std::atomic<float>*modelA,*modelB,*blend,*cutoff,*resonance,*drive,*response,*slope,*input,*output,*mix,*quality,*bypass,*keyTrack,
         *routing,*offsetB,*responseB,*lfo2Link;
     struct Lfo { std::atomic<float>*rate,*depth,*glide,*phase,*shape,*sync,*division,*unipolar,*stereo; } lfos[2];
     struct Seq { std::atomic<float>*run,*sync,*hold,*keep,*steps,*loopStart,*loopEnd,*rate,*division,*swing,*gate,*probability,

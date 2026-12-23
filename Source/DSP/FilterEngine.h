@@ -25,6 +25,8 @@ struct EngineParams
     FilterModel modelB = FilterModel::OberheimSem;
     double blend = 0.0;         // 0 = A, 1 = B
     double cutoffHz = 1000.0;
+    double keyTrack = 0.0;      // 0..1; 1 = cutoff prati notu tacno, C4 je bez pomaka
+    double note = 60.0;
     double resonance = 0.2;     // 0..1
     double driveDb = 0.0;
     FilterRouting routing = FilterRouting::Parallel;
@@ -61,13 +63,13 @@ public:
     {
         sr = sampleRate;
         for (int i = 1; i <= 3; ++i) latency[i] = Oversampler::latencyFor (i);
-        for (auto* s : { &cutoff, &res, &drive, &resp, &blend, &offsetB, &respB, &routing, &fbAmount, &fbFreq, &fbTone, &fbDrive, &fbMix, &fbStereo,
+        for (auto* s : { &cutoff, &keyOffset, &res, &drive, &resp, &blend, &offsetB, &respB, &routing, &fbAmount, &fbFreq, &fbTone, &fbDrive, &fbMix, &fbStereo,
                         &satDrive, &satCharacter, &satTone, &satMix, &satOutput, &specMix, &width, &monoBelow, &in, &out, &mix, &byp }) s->prepare (sr, 8.0);
         fadeInc = 1.0 / (0.020 * sr);
         levelRelease = 1.0 - std::exp (-1.0 / (0.030 * sr));
         p = initial;
         setTargets();
-        for (auto* s : { &cutoff, &res, &drive, &resp, &blend, &offsetB, &respB, &routing, &fbAmount, &fbFreq, &fbTone, &fbDrive, &fbMix, &fbStereo,
+        for (auto* s : { &cutoff, &keyOffset, &res, &drive, &resp, &blend, &offsetB, &respB, &routing, &fbAmount, &fbFreq, &fbTone, &fbDrive, &fbMix, &fbStereo,
                         &satDrive, &satCharacter, &satTone, &satMix, &satOutput, &specMix, &width, &monoBelow, &in, &out, &mix, &byp }) s->snapToTarget();
         for (int slot = 0; slot < 2; ++slot) slots[slot].init (slot == 0 ? p.modelA : p.modelB);
         modulation.prepare (sr, p.mod);
@@ -284,7 +286,7 @@ private:
     {
         const auto& q = sequencer.next (modulation.sum (ModDest::SeqAmount));
         const auto& s = modulation.next (1.0 + q[(size_t) SeqLane::ModDepth], &generative.next());
-        for (auto* k : { &cutoff, &res, &drive, &resp, &offsetB, &respB, &blend, &routing }) k->next();
+        for (auto* k : { &cutoff, &keyOffset, &res, &drive, &resp, &offsetB, &respB, &blend, &routing }) k->next();
         result[0] = controlsFrom (s, 0);
         // Desni kanal se razlikuje samo kad LFO ima stereo pomak.
         if (modulation.isStereo()) result[1] = controlsFrom (modulation.rightSums(), 1);
@@ -296,7 +298,7 @@ private:
         constexpr double kOctPerDb = 0.16609640474436813;   // log2 (10) / 20
         const auto m = [this, &s] (ModDest d) { return s[(size_t) d] + sequenced (d); };
         Controls c;
-        c.cutoff    = std::clamp (cutoff.current() + m (ModDest::Cutoff), kMinCutoffLog2, kMaxCutoffLog2);
+        c.cutoff    = std::clamp (cutoff.current() + keyOffset.current() + m (ModDest::Cutoff), kMinCutoffLog2, kMaxCutoffLog2);
         c.res       = std::clamp (res.current() + m (ModDest::Resonance), 0.0, 1.0);
         c.driveLog2 = std::clamp (drive.current() + m (ModDest::Drive), 0.0, 36.0) * kOctPerDb;
         c.resp      = std::clamp (resp.current() + m (ModDest::Response), 0.0, 3.0);
@@ -464,6 +466,7 @@ private:
         drive.setTarget (std::clamp (p.driveDb, 0.0, 36.0));
         resp.setTarget (p.response);
         blend.setTarget (std::clamp (p.blend, 0.0, 1.0));
+        keyOffset.setTarget (std::clamp (p.keyTrack, 0.0, 1.0) * (p.note - 60.0) / 12.0);
         offsetB.setTarget (std::clamp (p.offsetB, -48.0, 48.0));
         respB.setTarget (p.responseB);
         routing.setTarget (p.routing == FilterRouting::Serial ? 1.0 : 0.0);
@@ -570,7 +573,7 @@ private:
     StereoEngine stereoEngine;
     StereoMode stereoMode = StereoMode::Stereo;
     GenerativeEngine generative;
-    Smoother cutoff, res, drive, resp, blend, offsetB, respB, routing, in, out, mix, byp;
+    Smoother cutoff, keyOffset, res, drive, resp, blend, offsetB, respB, routing, in, out, mix, byp;
     Slot slots[2];
     OversamplerPair os;
     Dc dc[2];

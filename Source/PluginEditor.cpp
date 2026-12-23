@@ -37,6 +37,7 @@ FilterArchitectEditor::FilterArchitectEditor (FilterArchitectProcessor& p) : Aud
     addKnob (input, id::input, "Input", "Input gain");
     addKnob (output, id::output, "Output", "Output gain");
     addKnob (mix, id::mix, "Mix", "Dry and filtered balance");
+    addKnob (keyTrack, id::keyTrack, "Key Track", "Cutoff follows incoming MIDI notes. 100 % is exact, C4 is neutral");
     resonance.slider.setColour (Slider::rotarySliderFillColourId, col::terracotta);
 
     for (auto* pg : { &modulationPage, &sequencerPage, &drivePage, &spectralPage, &motionPage })
@@ -99,6 +100,7 @@ FilterArchitectEditor::FilterArchitectEditor (FilterArchitectProcessor& p) : Aud
     limiterNote.setJustificationType (Justification::centredRight);
     content.addAndMakeVisible (limiterNote);
 
+    buildPresetBar();
     showPage (Page::Modulation);
     sendLookAndFeelChange();   // kontrole su nastale prije nego sto su dobile izgled
 
@@ -106,6 +108,7 @@ FilterArchitectEditor::FilterArchitectEditor (FilterArchitectProcessor& p) : Aud
     setResizeLimits (862, 615, 2300, 1640);
     getConstrainer()->setFixedAspectRatio ((double) kW / kH);
     setSize (kW, kH);
+    applyView();
     timerCallback();
     startTimerHz (30);
 }
@@ -184,6 +187,7 @@ void FilterArchitectEditor::timerCallback()
 {
     const auto p = proc.reader.read();
     const auto& t = proc.telemetry();
+    updatePresetBar (p);
 
     for (int i = 0; i < 2; ++i)
     {
@@ -212,6 +216,12 @@ void FilterArchitectEditor::timerCallback()
     for (auto* s : knobs)
     {
         const bool now = proc.isLocked (s->getComponentID());
+        const bool learn = proc.learningParameter() == s->getComponentID();
+        if (learn != s->getProperties().contains ("learn"))
+        {
+            if (learn) s->getProperties().set ("learn", true); else s->getProperties().remove ("learn");
+            s->repaint();
+        }
         if (now == s->getProperties().contains ("locked")) continue;
         if (now) s->getProperties().set ("locked", true); else s->getProperties().remove ("locked");
         s->repaint();
@@ -262,20 +272,55 @@ void FilterArchitectEditor::timerCallback()
     slopeNote.setText ("Active in A: " + String (hp6 ? "6" : names[(int) eff]) + " dB/oct", dontSendNotification);
 }
 
-void FilterArchitectEditor::paint (Graphics& g)
+// Mat metal: blag preliv, fine horizontalne brusene linije i srafovi. Crta se samo kad se promijeni velicina ili stranica.
+void FilterArchitectEditor::drawBackground (Graphics& g)
 {
-    g.fillAll (col::background);
-    g.addTransform (AffineTransform::scale ((float) getWidth() / kW));
-    const auto panel = [&g] (const Rectangle<int>& b)
+    const int height = shownClassic ? kClassicH : kH;
+    const auto brushed = [&g] (Rectangle<float> r, Colour top, Colour bottom, float strength, int seed)
+    {
+        g.setGradientFill (ColourGradient::vertical (top, r.getY(), bottom, r.getBottom()));
+        g.fillRect (r);
+        Random rnd (seed);
+        for (float y = r.getY(); y < r.getBottom(); y += 1.0f)
+        {
+            g.setColour ((rnd.nextBool() ? Colours::white : Colours::black).withAlpha (rnd.nextFloat() * strength));
+            g.fillRect (r.getX(), y, r.getWidth(), 1.0f);
+        }
+    };
+    brushed ({ 0, 0, (float) kW, (float) height }, Colour (0xff292c2e), Colour (0xff1b1d1f), 0.035f, 1);
+
+    const auto screw = [&g] (float x, float y, float turn)
+    {
+        const auto r = Rectangle<float> (7.0f, 7.0f).withCentre ({ x, y });
+        g.setColour (Colours::black.withAlpha (0.5f)); g.fillEllipse (r.expanded (0.8f).translated (0.0f, 0.6f));
+        g.setGradientFill (ColourGradient (Colour (0xff8d9294), r.getX(), r.getY(), Colour (0xff4a4e51), r.getRight(), r.getBottom(), false));
+        g.fillEllipse (r);
+        g.setColour (Colour (0xff1c1e20));
+        g.drawLine (Line<float>::fromStartAndAngle ({ x, y }, 2.6f, turn), 1.0f);
+        g.drawLine (Line<float>::fromStartAndAngle ({ x, y }, 2.6f, turn + MathConstants<float>::pi), 1.0f);
+    };
+    const auto panel = [&] (const Rectangle<int>& b)
     {
         const auto r = b.toFloat();
-        g.setColour (col::panel); g.fillRoundedRectangle (r, 5.0f);
-        g.setColour (col::edge);  g.drawRoundedRectangle (r.reduced (0.5f), 5.0f, 1.0f);
+        g.setColour (Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (r.translated (0.0f, 1.5f).expanded (1.0f), 6.0f);
+        {
+            Graphics::ScopedSaveState clip (g);
+            Path shape; shape.addRoundedRectangle (r, 5.0f); g.reduceClipRegion (shape);
+            brushed (r, Colour (0xff33373a), Colour (0xff272a2c), 0.03f, b.getX() + b.getY());
+        }
+        g.setColour (Colours::black.withAlpha (0.55f)); g.drawRoundedRectangle (r.reduced (0.5f), 5.0f, 1.0f);
+        g.setColour (Colours::white.withAlpha (0.09f)); g.drawLine (r.getX() + 5, r.getY() + 1.5f, r.getRight() - 5, r.getY() + 1.5f, 1.0f);
+        screw (r.getX() + 7, r.getY() + 7, 0.4f);      screw (r.getRight() - 7, r.getY() + 7, 1.9f);
+        screw (r.getX() + 7, r.getBottom() - 7, 2.6f); screw (r.getRight() - 7, r.getBottom() - 7, 1.1f);
     };
+
     panel (kSetup); panel (kFilter);
     g.setColour (col::text);
     g.setFont (FontOptions (24.0f, Font::bold));
-    g.drawText ("Filter Architect", 22, 14, 400, 34, Justification::centredLeft);
+    g.drawText ("Filter Architect", 22, 14, 210, 34, Justification::centredLeft);
+    g.setColour (col::terracotta);
+    g.fillRect (22, 47, 40, 2);
+    if (shownClassic) return;
     if (page == Page::Sequencer) { panel (kSequencer); return; }
     if (page == Page::Motion)
     {
@@ -319,6 +364,23 @@ void FilterArchitectEditor::paint (Graphics& g)
     g.drawText ("Amount", 892, 518, 100, 18, Justification::centredLeft);
     g.drawText ("Scale by", 1024, 518, 90, 18, Justification::centredLeft);
 
+}
+
+void FilterArchitectEditor::paint (Graphics& g)
+{
+    const float scale = (float) getWidth() / kW, dpi = g.getInternalContext().getPhysicalPixelScaleFactor();
+    const int w = roundToInt ((float) getWidth() * dpi), h = roundToInt ((float) getHeight() * dpi);
+    if (background.getWidth() != w || background.getHeight() != h)
+    {
+        background = Image (Image::RGB, jmax (1, w), jmax (1, h), false);
+        Graphics b (background);
+        b.addTransform (AffineTransform::scale (scale * dpi));
+        drawBackground (b);
+    }
+    g.drawImage (background, getLocalBounds().toFloat());
+
+    if (shownClassic || page != Page::Modulation) return;
+    g.addTransform (AffineTransform::scale (scale));
     for (int i = 0; i < fa::dsp::kNumModSlots; ++i)
     {
         const float y = (float) (kRowY + i * kRowH) + 13.0f, a = rows[i].activity;
@@ -329,6 +391,7 @@ void FilterArchitectEditor::paint (Graphics& g)
 
 void FilterArchitectEditor::resized()
 {
+    background = {};
     content.setTransform (AffineTransform::scale ((float) getWidth() / kW));
     content.setBounds (0, 0, kW, kH);
     for (auto* pg : { &modulationPage, &sequencerPage, &drivePage, &spectralPage, &motionPage }) pg->setBounds (0, 0, kW, kH);
@@ -342,7 +405,9 @@ void FilterArchitectEditor::resized()
     layoutSpectralPage();
     layoutMotionPage();
     limiter.button.setBounds (940, 18, 90, 26);
-    limiterNote.setBounds (860, 18, 76, 26);
+    limiterNote.setBounds (872, 18, 66, 26);
+    presetPrevious.setBounds (246, 17, 28, 28); presetName.setBounds (278, 17, 290, 28); presetNext.setBounds (572, 17, 28, 28);
+    presetSave.setBounds (610, 17, 60, 28); presetMore.setBounds (674, 17, 40, 28); viewButton.setBounds (740, 17, 120, 28);
     bypass.button.setBounds (1040, 18, 96, 26);
 
     const auto choice = [] (Choice& c, int x, int y, int w) { c.label.setBounds (x - 4, y, w, 18); c.box.setBounds (x, y + 19, w, 28); };
@@ -360,7 +425,17 @@ void FilterArchitectEditor::resized()
     knob (cutoff, 324, 344, 108);
     knob (resonance, 424, 344, 82); knob (drive, 510, 344, 82); knob (response, 594, 344, 72);
     knob (blend, 690, 344, 72); knob (offsetB, 774, 344, 72); knob (responseB, 858, 344, 72);
-    knob (input, 942, 344, 58); knob (output, 1014, 344, 58); knob (mix, 1086, 344, 58);
+    knob (input, 930, 344, 54); knob (output, 992, 344, 54); knob (mix, 1052, 344, 54);
+    knob (keyTrack, 140, 388, 32);
+    keyTrack.label.setBounds (34, 379, 74, 18);
+    if (shownClassic)
+    {
+        slope.label.setBounds (30, 128, 198, 18); slope.box.setBounds (34, 147, 198, 28); slopeNote.setBounds (30, 177, 198, 18);
+        classicNote.setBounds (30, 206, 206, 90);
+        knob (cutoff, 340, 344, 108); knob (resonance, 470, 344, 90); knob (drive, 586, 344, 90); knob (response, 702, 344, 82);
+        knob (classicRate, 822, 344, 70); knob (classicAmount, 922, 344, 70);
+        knob (output, 1012, 344, 58); knob (mix, 1086, 344, 58);
+    }
 
     for (int i = 0; i < 2; ++i)
     {

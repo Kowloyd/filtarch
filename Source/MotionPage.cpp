@@ -71,13 +71,24 @@ void FilterArchitectEditor::layoutMotionPage()
 void FilterArchitectEditor::mouseDown (const MouseEvent& e)
 {
     auto* s = dynamic_cast<Slider*> (e.eventComponent);
-    if (s == nullptr || ! e.mods.isPopupMenu() || ! fa::presets::isRandomizable (s->getComponentID())) return;
+    if (s == nullptr || ! e.mods.isPopupMenu() || s->getComponentID().isEmpty()) return;
     const auto pid = s->getComponentID();
+    const int cc = proc.midiControllerFor (pid);
     PopupMenu m;
     m.setLookAndFeel (&lnf);
-    m.addItem (1, "Lock from Randomize", true, proc.isLocked (pid));
+    m.addItem (1, "Lock from Randomize", fa::presets::isRandomizable (pid), proc.isLocked (pid));
+    if (proc.acceptsMidi())
+    {
+        m.addSeparator();
+        m.addItem (2, proc.learningParameter() == pid ? "Cancel MIDI Learn" : "MIDI Learn");
+        if (cc >= 0) m.addItem (3, "Forget MIDI controller " + String (cc));
+    }
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (s), [safe = SafePointer<FilterArchitectEditor> (this), pid] (int choice)
     {
-        if (safe != nullptr && choice == 1) safe->proc.setLocked (pid, ! safe->proc.isLocked (pid));
+        if (safe == nullptr) return;
+        auto& p = safe->proc;
+        if (choice == 1) p.setLocked (pid, ! p.isLocked (pid));
+        if (choice == 2) p.learnMidi (p.learningParameter() == pid ? String() : pid);
+        if (choice == 3) p.forgetMidi (pid);
     });
 }

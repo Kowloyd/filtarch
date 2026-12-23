@@ -1,7 +1,13 @@
-# Status funkcija (0.8.0)
+# Status funkcija (1.0.0)
 
-## Završeno i testirano (Linux x64)
+## Završeno i testirano (Linux x64 i Windows x64)
 
+- 120 fabričkih preseta u 10 grupa, izjednačene glasnoće, međusobno upoređeni mjerenjem
+- Korisnički preseti: snimanje, preimenovanje, brisanje, uvoz i izvoz
+- Key Tracking i MIDI Learn
+- Classic i puni prikaz
+- 40 minuta neprekidnog rada uz promjenu preseta i automatizaciju, bez neispravnih uzoraka (Linux)
+- pluginval, nivo 8 (Windows)
 - Stereo: Width, mono bas, obrada samo sredine ili strane, fazni pomak LFO-a za desni kanal
 - Generativno: Drift i Evolve za 8 parametara, sa vjerovatnoćom i granicom
 - Randomize: sve ili izabrane grupe, Intensity, Range, zaključavanje dugmadi i Undo
@@ -30,14 +36,11 @@
 
 ## Napisano, nije testirano
 
-- Izgradnja za Windows i macOS, AU i Standalone
-- GitHub Actions (pokreće se samo ručno)
+- Izgradnja za macOS i AU verzija
+- Rad mišem i dijalozi za presete, provjereni su samo kod iza njih i izgled
+- Zvuk preseta nije ocijenjen sluhom, samo mjeren
 - Rad u stvarnim DAW programima
 - Poređenje sa hardverom ili SPICE modelom
-
-## Nije započeto
-
-- Key tracking, MIDI learn, preseti, Classic i Experimental prikaz
 
 ## Odstupanja od specifikacije
 

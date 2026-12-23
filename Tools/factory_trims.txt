@@ -1,0 +1,120 @@
+Round Ladder Bass	3.5
+Open Ladder Lead	7
+4012 Brass Swell	3.5
+Dark 4072 Keys	3.5
+Silky State Lowpass	-0.5
+Notch Between	1.5
+OTA Chorus Pad	1.5
+Rubber Diode	5.5
+Twin Peaks Screamer	-5.5
+Clean Surgical Highpass	1.5
+Vowel Bandpass	8
+Tight Kick Sub	8.5
+Singing Ladder	7
+Whistle Tracker	-2
+Glass Harmonic	3.5
+Hollow Comb Body	-1
+Tuned Resonator D	-5
+Minor Third Rings	-1
+Diode Throat	6.5
+Two Bells Apart	4.5
+Self Playing Filter	-3.5
+Sub Oscillator Kick	10
+Negative Space	-5.5
+Resonant Choir	8.5
+Slow Breath	6.5
+Leaves in Wind	10
+Tidal Ladder	6
+Heartbeat Filter	3
+Swimming Phase	2
+Drunken Notches	0.5
+Warm Rotor	0
+Creaking Boat	7
+Moth Wings	1.5
+Undertow	7
+Living Room Tape	-1
+Cloud Shadow	1.5
+Sixteenth Gatekeeper	7.5
+Acid Diagram	4.5
+Dotted Conversation	3
+Eighth Note Vowels	-0.5
+Swing Shuffle Drive	-5
+Pendulum	7
+Random Walk Home	3
+Half Time Dub	6
+Polymeter Seven	1.5
+Tremolo Machine	0.5
+Stutter Highpass	1.5
+Clockwork Comb	0
+Liquid Wire	-2
+FM Gravel	6
+Ring of Teeth	-0.5
+Broken Radio	-2.5
+Insect Colony	2
+Melting Metal	-2
+Scrambled Signal	-1.5
+Paper Shredder	-2.5
+Magnetic Folding	-0.5
+Quantum Notches	0
+Overtone Ladder	7.5
+Crosswired	0.5
+Freeze Ready Glow	10
+Down Shifted Ghost	2
+Bell Factory	3
+Barber Pole Drift	2.5
+Small Giant	-3
+Big Dwarf	3
+Harmonic Skeleton	-3
+Moving Prism	3
+Shift Ladder Echo	5
+Tuned Rain	5.5
+Formant Traveller	1.5
+Crystal Saturator	6.5
+Sheet Metal Press	-7
+Diesel Loop	2.5
+Angle Grinder	-4.5
+Concrete Mixer	-4
+Failing Relay	-6.5
+Furnace Breath	-2
+Static Discharge	-0.5
+Riveter	-4
+Chain Conveyor	-2.5
+Pressure Valve	0
+Bitter Coil	-9
+Warehouse Drums	-2.5
+Endless Horizon	-3
+Fog Bank	7.5
+Polar Night	5
+Underwater Cathedral	0
+Slow Glacier	3
+Aurora Curtain	1.5
+Warm Drone Bed	-1
+Halo Notches	0.5
+Dust in Light	8
+Memory of Strings	2.5
+Deep Space Hum	7
+Morning Mist	5
+Weather System	7
+Coin Toss Filter	0
+Evolving Sequence	3
+Maybe Rhythm	7
+Self Editing Patch	0.5
+Two Dice	3.5
+Wandering Resonator	-2
+Mutation Chain	-2
+Fractal Pulse	-3
+Unstable Orbit	7.5
+Chance Bells	2
+Garden of Filters	10
+Approaching Storm	2.5
+Trailer Downer	1.5
+Alien Dialogue	3.5
+Behind the Wall	1
+Old Telephone	3
+Time Suspended	10
+Hero Impact	-3.5
+Machine Awakening	-1.5
+Hall of Mirrors	-0.5
+Dream Sequence	2.5
+Submarine Radar	0.5
+Final Descent	10
