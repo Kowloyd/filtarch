@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <initializer_list>
 
 namespace fa::dsp
 {
@@ -40,6 +41,19 @@ public:
 
 private:
     double value = 0.0, target = 0.0, coeff = 1.0;
+};
+
+// Kompenzacija nivoa za drive. pow se racuna samo kad se drive promijeni.
+class DriveCompensation
+{
+public:
+    double operator() (double drive) noexcept
+    {
+        if (std::abs (drive - last) > 1.0e-9) { last = drive; value = std::pow (drive, -0.65); }
+        return value;
+    }
+private:
+    double last = 1.0, value = 1.0;
 };
 
 // Vrlo tihi sum (oko -140 dBFS). Pokrece samooscilaciju iz tisine, kao termicki sum u hardveru.

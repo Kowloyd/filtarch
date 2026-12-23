@@ -1,12 +1,17 @@
 #pragma once
-// Stereo filter: glacanje parametara, oversampling, dva modela sa morfiranjem i mix.
+// Stereo filter: glacanje parametara, modulacija, oversampling, dva filtera (paralelno ili serijski) i mix.
 // Ne zavisi od JUCE-a. prepare() se zove van audio niti; process() ne alocira i ne zakljucava.
 #include "FilterVoice.h"
+#include "Modulation.h"
 #include "Oversampler.h"
+#include <atomic>
 #include <initializer_list>
 
 namespace fa::dsp
 {
+// Paralelno: Morph pretapa A u B. Serijski: B dobija izlaz filtera A, a Morph odredjuje koliko se cuje.
+enum class FilterRouting { Parallel, Serial };
+
 struct EngineParams
 {
     FilterModel modelA = FilterModel::MoogLadder;
@@ -15,12 +20,22 @@ struct EngineParams
     double cutoffHz = 1000.0;
     double resonance = 0.2;     // 0..1
     double driveDb = 0.0;
+    FilterRouting routing = FilterRouting::Parallel;
+    double offsetB = 0.0;       // polutonovi u odnosu na cutoff
+    double responseB = 0.0;
     double response = 0.0;      // 0 LP, 1 Notch, 2 HP, 3 BP
     Slope slope = Slope::dB24;
     double inputDb = 0.0, outputDb = 0.0;
     double mix = 1.0;
     int oversamplingStages = 2; // 1 = 2x, 2 = 4x, 3 = 8x
     bool bypass = false;
+    ModulationParams mod;
+};
+
+// Vrijednosti za prikaz. Audio nit pise, interfejs cita.
+struct EngineTelemetry
+{
+    std::atomic<float> lfo[2] {}, lfoPhase[2] {}, dest[kNumModDests] {};
 };
 
 class FilterEngine
@@ -30,12 +45,14 @@ public:
     {
         sr = sampleRate;
         for (int i = 1; i <= 3; ++i) latency[i] = (int) std::lround (Oversampler::latencyFor (i));
-        for (auto* s : { &cutoff, &res, &drive, &resp, &blend, &in, &out, &mix, &byp }) s->prepare (sr, 8.0);
+        for (auto* s : { &cutoff, &res, &drive, &resp, &blend, &offsetB, &respB, &routing, &in, &out, &mix, &byp }) s->prepare (sr, 8.0);
         fadeInc = 1.0 / (0.020 * sr);
+        levelRelease = 1.0 - std::exp (-1.0 / (0.030 * sr));
         p = initial;
         setTargets();
-        for (auto* s : { &cutoff, &res, &drive, &resp, &blend, &in, &out, &mix, &byp }) s->snapToTarget();
+        for (auto* s : { &cutoff, &res, &drive, &resp, &blend, &offsetB, &respB, &routing, &in, &out, &mix, &byp }) s->snapToTarget();
         for (int slot = 0; slot < 2; ++slot) slots[slot].init (slot == 0 ? p.modelA : p.modelB);
+        modulation.prepare (sr, p.mod);
         reset();
     }
 
@@ -46,19 +63,25 @@ public:
         for (auto& d : dc) d = {};
         for (auto& c : dry) for (auto& x : c) x = 0.0;
         slope = p.slope; stages = p.oversamplingStages; duck = 1.0;
-        slotBActive = false;
+        slotBActive = false; previousValid = false; levelLog2 = 0.0;
         updateDc();
     }
 
     int latencySamples (int oversamplingStages) const noexcept { return latency[std::clamp (oversamplingStages, 1, 3)]; }
 
-    void setParams (const EngineParams& np) noexcept { p = np; setTargets(); }
+    void setParams (const EngineParams& np) noexcept { p = np; setTargets(); modulation.setParams (p.mod); }
+    void setTransport (const Transport& t) noexcept { transport = t; }
+    const EngineTelemetry& telemetry() const noexcept { return meters; }
 
     // Do dva kanala, obrada u mjestu.
     void process (float* const* ch, int numChannels, int numSamples) noexcept
     {
         numChannels = std::min (numChannels, 2);
         double buf[Oversampler::kMaxFactor];
+        modulation.beginBlock (transport);
+
+        // Dok je Morph moduliran, oba filtera rade stalno; inace bi se B gasio i palio u svakom ciklusu.
+        const bool morphModulated = modulation.isUsed (ModDest::Morph);
 
         for (int n = 0; n < numSamples; ++n)
         {
@@ -66,34 +89,42 @@ public:
             slots[1].request (p.modelB);
             updateDiscreteChanges();
 
-            FilterParams fp;
-            fp.cutoffHz  = std::clamp (std::exp2 (cutoff.next()), 10.0, 22000.0);
-            fp.resonance = res.next();
-            fp.drive     = drive.next();
-            fp.response  = ResponseWeights::fromPosition (resp.next());
-            fp.slope     = slope;
+            const Controls now = nextControls();
+            if (! previousValid) { previous = now; previousValid = true; }
+            const double gi = in.next();
+            const double go = out.next() * duck * modGain (ModDest::Output);
+            const double m = std::clamp (mix.next() + modulation.sum (ModDest::Mix), 0.0, 1.0), by = byp.next();
 
-            const double b = blend.next(), gi = in.next(), go = out.next() * duck;
-            const double m = mix.next(), by = byp.next();
-            const bool runA = b < 1.0, runB = b > 0.0;
+            const double serial = now.serial;
+            const bool runB = now.blend > 0.0 || previous.blend > 0.0 || morphModulated;
+            const bool runA = now.blend < 1.0 || previous.blend < 1.0 || serial > 0.0 || morphModulated;
             if (runB && ! slotBActive) slots[1].reset();
             slotBActive = runB;
 
             const int factor = os[0].factor();
             const double osr = sr * factor;
-            if (runA) slots[0].setParams (fp, osr);
-            if (runB) slots[1].setParams (fp, osr);
+
+            // Brze promjene (audio-rate modulacija) interpoliraju se za svaki uzorak oversamplinga.
+            const bool fast = now.differsFrom (previous);
+            if (! fast) applyControls (now, osr, 0, numChannels, runA, runB);
 
             for (int c = 0; c < numChannels; ++c)
             {
                 const double raw = std::isfinite (ch[c][n]) ? (double) ch[c][n] : 0.0;
                 os[c].up (raw * gi, buf);
+                double b = now.blend;
                 for (int i = 0; i < factor; ++i)
                 {
+                    if (fast)
+                    {
+                        const Controls step = Controls::lerp (previous, now, (double) (i + 1) / factor);
+                        applyControls (step, osr, c, c + 1, runA, runB);
+                        b = step.blend;
+                    }
                     const double x = buf[i];
-                    double wet = 0.0;
-                    if (runA) wet += (1.0 - b) * slots[0].process (c, x);
-                    if (runB) wet += b * slots[1].process (c, x);
+                    const double a = runA ? slots[0].process (c, x) : 0.0;
+                    double wet = a;
+                    if (runB) wet += b * (slots[1].process (c, x + serial * (a - x)) - a);
                     wet = blockDc (c, wet);
                     buf[i] = x + m * (wet - x);
                 }
@@ -101,12 +132,85 @@ public:
                 const double thru = delayDry (c, raw);
                 ch[c][n] = (float) (by >= 1.0 ? thru : y + by * (thru - y));
             }
+            previous = now;
             for (auto& s : slots) s.advance (fadeInc);
             dryPos = (dryPos + 1) & (kDrySize - 1);
         }
+
+        for (int i = 0; i < 2; ++i)
+        {
+            meters.lfo[i].store ((float) modulation.value (i == 0 ? ModSource::Lfo1 : ModSource::Lfo2), std::memory_order_relaxed);
+            meters.lfoPhase[i].store ((float) modulation.lfoPhase (i), std::memory_order_relaxed);
+        }
+        for (int d = 0; d < kNumModDests; ++d)
+            meters.dest[d].store ((float) modulation.sum ((ModDest) d), std::memory_order_relaxed);
     }
 
 private:
+    // Kontrolne vrijednosti filtera nakon glacanja i modulacije.
+    struct Controls
+    {
+        double cutoff = 10, res = 0, driveLog2 = 0, resp = 0, offset = 0, respB = 0, blend = 0, serial = 0, level = 0;
+
+        bool differsFrom (const Controls& o) const noexcept
+        {
+            return std::abs (cutoff - o.cutoff) > 2.0e-3 || std::abs (res - o.res) > 1.0e-3
+                || std::abs (driveLog2 - o.driveLog2) > 2.0e-3 || std::abs (resp - o.resp) > 1.0e-3
+                || std::abs (offset - o.offset) > 2.0e-3 || std::abs (respB - o.respB) > 1.0e-3
+                || std::abs (blend - o.blend) > 1.0e-3;
+        }
+        static Controls lerp (const Controls& a, const Controls& b, double t) noexcept
+        {
+            const auto l = [t] (double x, double y) { return x + t * (y - x); };
+            return { l (a.cutoff, b.cutoff), l (a.res, b.res), l (a.driveLog2, b.driveLog2), l (a.resp, b.resp),
+                     l (a.offset, b.offset), l (a.respB, b.respB), l (a.blend, b.blend), l (a.serial, b.serial), l (a.level, b.level) };
+        }
+    };
+
+    double modGain (ModDest d) const noexcept
+    {
+        const double db = modulation.sum (d);
+        return std::abs (db) > 0.0 ? dbToGain (db) : 1.0;
+    }
+
+    Controls nextControls() noexcept
+    {
+        constexpr double kOctPerDb = 0.16609640474436813;   // log2 (10) / 20
+        const auto& s = modulation.next();
+        const auto m = [&s] (ModDest d) { return s[(size_t) d]; };
+        Controls c;
+        c.cutoff    = std::clamp (cutoff.next() + m (ModDest::Cutoff), kMinCutoffLog2, kMaxCutoffLog2);
+        c.res       = std::clamp (res.next() + m (ModDest::Resonance), 0.0, 1.0);
+        c.driveLog2 = std::clamp (drive.next() + m (ModDest::Drive), 0.0, 36.0) * kOctPerDb;
+        c.resp      = std::clamp (resp.next() + m (ModDest::Response), 0.0, 3.0);
+        c.offset    = (offsetB.next() + m (ModDest::OffsetB)) / 12.0;
+        c.respB     = std::clamp (respB.next() + m (ModDest::ResponseB), 0.0, 3.0);
+        c.blend     = std::clamp (blend.next() + m (ModDest::Morph), 0.0, 1.0);
+        c.serial    = routing.next();
+
+        // Kompenzacija nivoa pada sporo. Kad brza modulacija naglo smanji drive, u filteru je jos
+        // glasan signal, pa bi trenutna kompenzacija dala skok od preko 20 dB.
+        levelLog2 = c.driveLog2 >= levelLog2 ? c.driveLog2 : levelLog2 + levelRelease * (c.driveLog2 - levelLog2);
+        c.level = levelLog2;
+        return c;
+    }
+
+    void applyControls (const Controls& c, double osr, int first, int end, bool runA, bool runB) noexcept
+    {
+        FilterParams f;
+        f.cutoffHz  = std::exp2 (c.cutoff);
+        f.resonance = c.res;
+        f.drive     = std::exp2 (c.driveLog2);
+        f.driveForLevel = std::exp2 (c.level);
+        f.response  = ResponseWeights::fromPosition (c.resp);
+        f.slope     = slope;
+        if (runA) for (int i = first; i < end; ++i) slots[0].setParams (i, f, osr);
+        if (! runB) return;
+        f.cutoffHz = std::exp2 (std::clamp (c.cutoff + c.offset, kMinCutoffLog2, kMaxCutoffLog2));
+        f.response = ResponseWeights::fromPosition (c.respB);
+        for (int i = first; i < end; ++i) slots[1].setParams (i, f, osr);
+    }
+
     // Slot drzi aktivni model i, tokom promjene, prethodni model (pretapanje od 20 ms).
     struct Slot
     {
@@ -127,10 +231,10 @@ private:
             for (auto& v : voices[cur]) v.setModel (m);
             fade = 0.0;
         }
-        void setParams (const FilterParams& fp, double osr) noexcept
+        void setParams (int c, const FilterParams& fp, double osr) noexcept
         {
-            for (auto& v : voices[cur]) v.setParams (fp, osr);
-            if (fade < 1.0) for (auto& v : voices[cur ^ 1]) v.setParams (fp, osr);
+            voices[cur][c].setParams (fp, osr);
+            if (fade < 1.0) voices[cur ^ 1][c].setParams (fp, osr);
         }
         double process (int c, double x) noexcept
         {
@@ -142,11 +246,14 @@ private:
 
     void setTargets() noexcept
     {
-        cutoff.setTarget (std::log2 (std::clamp (p.cutoffHz, 10.0, 22000.0)));
+        cutoff.setTarget (std::clamp (std::log2 (std::max (p.cutoffHz, 1.0)), kMinCutoffLog2, kMaxCutoffLog2));
         res.setTarget (std::clamp (p.resonance, 0.0, 1.0));
-        drive.setTarget (dbToGain (std::clamp (p.driveDb, 0.0, 36.0)));
+        drive.setTarget (std::clamp (p.driveDb, 0.0, 36.0));
         resp.setTarget (p.response);
         blend.setTarget (std::clamp (p.blend, 0.0, 1.0));
+        offsetB.setTarget (std::clamp (p.offsetB, -48.0, 48.0));
+        respB.setTarget (p.responseB);
+        routing.setTarget (p.routing == FilterRouting::Serial ? 1.0 : 0.0);
         in.setTarget (dbToGain (p.inputDb));
         out.setTarget (dbToGain (p.outputDb));
         mix.setTarget (std::clamp (p.mix, 0.0, 1.0));
@@ -195,7 +302,14 @@ private:
     double dry[2][kDrySize] {};
     int dryPos = 0, latency[4] {};
     bool slotBActive = false;
-    Smoother cutoff, res, drive, resp, blend, in, out, mix, byp;
+    static constexpr double kMinCutoffLog2 = 3.321928094887362, kMaxCutoffLog2 = 14.425215903299383;   // 10 Hz, 22 kHz
+    Controls previous;
+    bool previousValid = false;
+    double levelLog2 = 0.0, levelRelease = 0.001;
+    ModulationEngine modulation;
+    Transport transport;
+    EngineTelemetry meters;
+    Smoother cutoff, res, drive, resp, blend, offsetB, respB, routing, in, out, mix, byp;
     Slot slots[2];
     Oversampler os[2];
     Dc dc[2];

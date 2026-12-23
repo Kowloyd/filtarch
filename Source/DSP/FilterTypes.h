@@ -33,8 +33,11 @@ struct FilterParams
     double cutoffHz = 1000.0;
     double resonance = 0.0;          // 0..1
     double drive = 1.0;              // linearno pojacanje
+    double driveForLevel = 0.0;      // drive za kompenzaciju nivoa; 0 = isti kao drive
     ResponseWeights response;
     Slope slope = Slope::dB24;
+
+    double levelDrive() const noexcept { return driveForLevel > 0.0 ? driveForLevel : drive; }
 };
 
 // Model podrzava samo nagibe koji odgovaraju njegovoj topologiji; ostali se svode na najblizi nizi.

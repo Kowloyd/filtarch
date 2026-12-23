@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(FilterArchitect VERSION 0.3.1 LANGUAGES C CXX)
+project(FilterArchitect VERSION 0.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,6 +25,9 @@ if(FA_BUILD_TESTS)
   add_executable(DspTests Tests/DspTests.cpp)
   target_link_libraries(DspTests PRIVATE fa_dsp)
   add_test(NAME DspTests COMMAND DspTests)
+  add_executable(ModulationTests Tests/ModulationTests.cpp)
+  target_link_libraries(ModulationTests PRIVATE fa_dsp)
+  add_test(NAME ModulationTests COMMAND ModulationTests)
 endif()
 
 if(NOT FA_BUILD_PLUGIN)
@@ -69,7 +72,8 @@ target_sources(FilterArchitect PRIVATE
   Source/PluginEditor.cpp
   Source/Parameters/Parameters.cpp
   Source/UI/HardwareLookAndFeel.cpp
-  Source/UI/ResponseDisplay.cpp)
+  Source/UI/ResponseDisplay.cpp
+  Source/UI/LfoDisplay.cpp)
 
 target_compile_definitions(FilterArchitect PUBLIC
   JUCE_WEB_BROWSER=0
@@ -91,12 +95,16 @@ target_link_libraries(FilterArchitect
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags fa_warnings)
 
 if(FA_BUILD_TESTS)
-  juce_add_console_app(EditorSnapshot PRODUCT_NAME "EditorSnapshot")
-  target_sources(EditorSnapshot PRIVATE Tests/EditorSnapshot.cpp)
-  target_include_directories(EditorSnapshot PRIVATE $<TARGET_PROPERTY:FilterArchitect,INCLUDE_DIRECTORIES>)
-  target_compile_definitions(EditorSnapshot PRIVATE $<TARGET_PROPERTY:FilterArchitect,COMPILE_DEFINITIONS>)
-  target_link_libraries(EditorSnapshot PRIVATE FilterArchitect)
+  # Alati koji direktno koriste kod plugina: provjera procesora i slika interfejsa.
+  foreach(tool ProcessorTest EditorSnapshot)
+    juce_add_console_app(${tool} PRODUCT_NAME "${tool}")
+    target_sources(${tool} PRIVATE Tests/${tool}.cpp)
+    target_include_directories(${tool} PRIVATE $<TARGET_PROPERTY:FilterArchitect,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(${tool} PRIVATE $<TARGET_PROPERTY:FilterArchitect,COMPILE_DEFINITIONS>)
+    target_link_libraries(${tool} PRIVATE FilterArchitect)
+  endforeach()
   set_target_properties(EditorSnapshot PROPERTIES EXCLUDE_FROM_ALL ON)
+  add_test(NAME ProcessorTest COMMAND ProcessorTest)
 
   # Ucitava izgradjeni .vst3 kao pravi host.
   juce_add_console_app(HostTest PRODUCT_NAME "HostTest")

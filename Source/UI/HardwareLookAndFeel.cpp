@@ -37,6 +37,14 @@ void HardwareLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, in
     g.setColour (s.findColour (Slider::rotarySliderFillColourId));
     g.strokePath (value, PathStrokeType (track));
 
+    // Tacka pokazuje trenutnu vrijednost pod modulacijom.
+    if (const auto m = s.getProperties()["mod"]; ! m.isVoid())
+    {
+        const float a = a0 + (float) m * (a1 - a0) - MathConstants<float>::halfPi;
+        g.setColour (colours::text);
+        g.fillEllipse (Rectangle<float> (track * 2.2f, track * 2.2f).withCentre (c + Point<float> (std::cos (a), std::sin (a)) * (r - track)));
+    }
+
     const float k = r * 0.76f;
     const auto body = Rectangle<float> (k * 2, k * 2).withCentre (c);
     g.setColour (colours::knob);
@@ -49,6 +57,20 @@ void HardwareLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, in
     pointer.addRoundedRectangle (-1.5f, -k + 3.0f, 3.0f, k * 0.42f, 1.5f);
     g.setColour (colours::text);
     g.fillPath (pointer, AffineTransform::rotation (angle).translated (c));
+}
+
+// Bipolarna traka za kolicinu modulacije: puni se od sredine.
+void HardwareLookAndFeel::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float, float, Slider::SliderStyle, Slider&)
+{
+    const auto r = Rectangle<int> (x, y, w, h).toFloat().reduced (0.5f);
+    g.setColour (colours::knob);
+    g.fillRoundedRectangle (r, 3.0f);
+    const float mid = r.getCentreX(), p = jlimit (r.getX() + 1, r.getRight() - 1, pos);
+    g.setColour (colours::terracotta.withAlpha (0.75f));
+    g.fillRect (jmin (mid, p), r.getY() + 1, std::abs (p - mid), r.getHeight() - 2);
+    g.setColour (colours::edge);
+    g.drawVerticalLine (roundToInt (mid), r.getY(), r.getBottom());
+    g.drawRoundedRectangle (r, 3.0f, 1.0f);
 }
 
 void HardwareLookAndFeel::drawToggleButton (Graphics& g, ToggleButton& b, bool, bool)

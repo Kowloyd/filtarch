@@ -31,8 +31,21 @@ bool FilterArchitectProcessor::isBusesLayoutSupported (const BusesLayout& l) con
 void FilterArchitectProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     const juce::ScopedNoDenormals noDenormals;
+    readTransport();
+    engine.setTransport (transport);
     engine.setParams (reader.read());
     engine.process (buffer.getArrayOfWritePointers(), getTotalNumInputChannels(), buffer.getNumSamples());
+}
+
+void FilterArchitectProcessor::readTransport() noexcept
+{
+    transport.playing = false;
+    if (auto* head = getPlayHead())
+        if (const auto pos = head->getPosition())
+        {
+            if (const auto bpm = pos->getBpm(); bpm && *bpm > 0.0) transport.bpm = *bpm;
+            if (const auto ppq = pos->getPpqPosition()) { transport.ppq = *ppq; transport.playing = pos->getIsPlaying(); }
+        }
 }
 
 // Parametar kvaliteta nije automatizabilan, pa promjena ne dolazi iz audio niti.
@@ -54,7 +67,22 @@ void FilterArchitectProcessor::setStateInformation (const void* data, int size)
 {
     if (const auto xml = getXmlFromBinary (data, size))
         if (xml->hasTagName (state.state.getType()))
-            state.replaceState (juce::ValueTree::fromXml (*xml));
+        {
+            auto tree = juce::ValueTree::fromXml (*xml);
+            // Do verzije 0.3 filter B je dijelio odziv sa filterom A. Prenosimo ga, da stari projekti zvuce isto.
+            if ((int) tree.getProperty ("stateVersion", 1) < 2)
+            {
+                const auto a = tree.getChildWithProperty ("id", fa::params::id::response);
+                if (a.isValid() && ! tree.getChildWithProperty ("id", fa::params::id::responseB).isValid())
+                {
+                    juce::ValueTree b ("PARAM");
+                    b.setProperty ("id", fa::params::id::responseB, nullptr);
+                    b.setProperty ("value", a.getProperty ("value"), nullptr);
+                    tree.appendChild (b, nullptr);
+                }
+            }
+            state.replaceState (tree);
+        }
 }
 
 juce::AudioProcessorEditor* FilterArchitectProcessor::createEditor() { return new FilterArchitectEditor (*this); }

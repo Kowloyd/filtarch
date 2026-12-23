@@ -4,7 +4,7 @@
 
 ## Put signala
 
-Ulaz → pojačanje → oversampling → model A i B → DC blok → mix → decimacija → izlaz → bypass
+Ulaz → pojačanje → oversampling → filteri A i B (paralelno ili serijski) → DC blok → mix → decimacija → izlaz → bypass
 
 Mix se računa unutar oversamplinga, pa suhi i filtrirani signal imaju istu fazu putanje. Bypass kasni koliko i obrada.
 
@@ -27,6 +27,11 @@ Mix se računa unutar oversamplinga, pa suhi i filtrirani signal imaju istu fazu
 - **Oversampling.** IIR polupojasni filteri daju 4 do 5 uzoraka latencije, uz fazni pomak blizu 20 kHz.
 - **Nagib zavisi od modela.** MS-20 tip ima LP 12 i HP 6 dB/okt, SEM tip 12 ili 24, kaskade i diodne ljestve 12, 18 ili 24, Clean 12, 24 ili 36.
 - **Diode Ladder.** Samooscilacija počinje pri pojačanju petlje 17 (tranzistorske ljestve: 4). Cutoff je skaliran na frekvenciju rezonance, pa bez rezonance filter zvuči znatno tamnije od ostalih na istom podešavanju.
+- **LFO je funkcija pozicije.** Dok DAW svira, pozicija se čita iz njegovog takta u svakom bloku. Skok, loop i promjena tempa zato ne mogu pomjeriti LFO, a Random i S&H su ponovljivi.
+- **Glide je kriva sa zadatim trajanjem**, a ne kašnjenje parametra. Skokovi uvijek traju najmanje dva uzorka, što smanjuje aliasing na audio brzinama.
+- **Audio-rate modulacija.** Matrica se računa za svaki uzorak, a brze promjene se interpoliraju kroz oversampling.
+- **Raspon pri 100 %:** cutoff ±5 oktava, drive ±24 dB, B Offset ±48 polutonova, brzina LFO-a ±4 oktave, izlaz ±12 dB, ostalo cijeli opseg.
+- **Kompenzacija drive-a pada sporo (30 ms).** Trenutna kompenzacija je pri brzoj modulaciji drive-a davala vrhove do +48 dBFS.
 - **Nema limitera na izlazu.** Visok ulaz, puna rezonanca i drive mogu preći 0 dBFS.
 
 Konstante u `voicingFor` su zvučni izbor. Nisu izmjerene na hardveru.

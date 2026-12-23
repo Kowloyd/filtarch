@@ -10,7 +10,11 @@ int main (int argc, char** argv)
         const auto a = juce::StringArray::fromTokens (argv[i], "=", "");
         if (auto* q = p.state.getParameter (a[0])) q->setValueNotifyingHost (q->convertTo0to1 (a[1].getFloatValue()));
     }
+    // Kratak zvuk, da prikaz modulacije ima stvarne vrijednosti.
+    juce::AudioBuffer<float> b (2, 512); juce::MidiBuffer m;
+    for (int i = 0; i < 40; ++i) { b.clear(); p.processBlock (b, m); }
     std::unique_ptr<juce::AudioProcessorEditor> ed { p.createEditor() };
+    dynamic_cast<FilterArchitectEditor*> (ed.get())->refresh();
     const float s = argc > 2 ? juce::String (argv[2]).getFloatValue() : 1.0f;
     const auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, s);
     juce::File f = juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]); f.deleteFile();

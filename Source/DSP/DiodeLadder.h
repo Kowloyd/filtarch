@@ -23,7 +23,7 @@ public:
         g = 1.4142135623730951 * std::tan (kPi * std::min (p.cutoffHz, 0.45 * sampleRate) / sampleRate);
         k = kMaxFeedback * p.resonance;
         inGain  = kScale * p.drive * (1.0 + kBassCompensation * k);
-        outGain = 1.0 / (kScale * std::pow (p.drive, 0.65));
+        outGain = driveComp (p.levelDrive()) / kScale;
         w = p.response;
         slope = effectiveSlope (FilterModel::DiodeLadder, p.slope);
     }
@@ -99,6 +99,7 @@ private:
     }
 
     ResponseWeights w;
+    DriveCompensation driveComp;
     Slope slope = Slope::dB24;
     double g = 0.1, k = 0.0, inGain = 1.0, outGain = 1.0;
     double s[4] {}, v[4] {};

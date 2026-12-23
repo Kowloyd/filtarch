@@ -22,7 +22,7 @@ public:
         g = std::min (g, 0.9 / (kMaxK - 1.0));   // jamci jednoznacno rjesenje implicitne jednacine
         w = p.response;
         inGain  = kScale * p.drive;
-        outGain = 1.0 / (kScale * std::pow (p.drive, 0.65));
+        outGain = driveComp (p.levelDrive()) / kScale;
     }
 
     double process (double in) noexcept
@@ -60,6 +60,7 @@ public:
 private:
     static constexpr double kScale = 0.6, kMaxK = 2.2, kClip = 0.35;
     ResponseWeights w;
+    DriveCompensation driveComp;
     double g = 0.1, K = 0.0, inGain = 1.0, outGain = 1.0;
     double q1 = 0, q2 = 0, v1 = 0, y = 0;
     bool converged = true;

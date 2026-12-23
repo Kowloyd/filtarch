@@ -2,8 +2,16 @@
 #include <tuple>
 
 using namespace juce;
+using fa::dsp::ModDest;
 namespace id = fa::params::id;
 namespace col = fa::ui::colours;
+
+namespace
+{
+const Rectangle<int> kSetup { 20, 60, 226, 372 }, kFilter { 258, 60, 872, 372 },
+                     kLfo[2] { { 20, 444, 276, 316 }, { 308, 444, 276, 316 } }, kMatrix { 596, 444, 534, 316 };
+constexpr int kRowY = 502, kRowH = 31;
+}
 
 FilterArchitectEditor::FilterArchitectEditor (FilterArchitectProcessor& p) : AudioProcessorEditor (p), proc (p)
 {
@@ -13,29 +21,62 @@ FilterArchitectEditor::FilterArchitectEditor (FilterArchitectProcessor& p) : Aud
     content.addAndMakeVisible (display);
 
     addChoice (modelA, id::modelA, "Model A", "Main filter circuit");
-    addChoice (modelB, id::modelB, "Model B", "Second circuit, heard as Model Morph is raised");
+    addChoice (modelB, id::modelB, "Model B", "Second circuit. Raise A/B Morph to hear it");
+    addChoice (routing, id::routing, "Routing", "Parallel: Morph fades from A to B. Serial: A feeds B, and Morph sets how much of B is heard");
     addChoice (slope, id::slope, "Slope", "Steepness. Each model uses only the slopes its circuit allows");
     addChoice (quality, id::quality, "Oversampling", "Higher values reduce aliasing and use more CPU");
     addKnob (cutoff, id::cutoff, "Cutoff", "Filter frequency");
     addKnob (resonance, id::resonance, "Resonance", "Emphasis at the cutoff. Most analog models self-oscillate near 100 %");
     addKnob (drive, id::drive, "Drive", "Level into the circuit. Clean Digital is linear and ignores it");
-    addKnob (response, id::response, "Response", "Continuous sweep: LP, Notch, HP, BP");
-    addKnob (blend, id::blend, "Model Morph", "Moves from Model A to Model B");
+    addKnob (response, id::response, "Response", "Filter A: continuous sweep through LP, Notch, HP, BP");
+    addKnob (blend, id::blend, "A/B Morph", "0 % is Model A only");
+    addKnob (offsetB, id::offsetB, "B Offset", "Cutoff of filter B relative to A, in semitones");
+    addKnob (responseB, id::responseB, "B Response", "Filter B: continuous sweep through LP, Notch, HP, BP");
     addKnob (input, id::input, "Input", "Input gain");
     addKnob (output, id::output, "Output", "Output gain");
     addKnob (mix, id::mix, "Mix", "Dry and filtered balance");
     resonance.slider.setColour (Slider::rotarySliderFillColourId, col::terracotta);
 
-    slopeNote.setFont (FontOptions (14.0f));
+    for (int i = 0; i < 2; ++i)
+    {
+        auto& l = lfos[i];
+        content.addAndMakeVisible (l.display);
+        addChoice (l.shape, id::lfo (i, "shape"), "Shape", "Waveform");
+        addChoice (l.division, id::lfo (i, "division"), "Division", "Cycle length when Sync is on. D = dotted, T = triplet");
+        addToggle (l.sync, id::lfo (i, "sync"), "Sync", "Lock to the host tempo and song position");
+        addToggle (l.unipolar, id::lfo (i, "unipolar"), "Unipolar", "Moves only upward from the set value");
+        addKnob (l.rate, id::lfo (i, "rate"), "Rate", "0.01 Hz to 2 kHz. Used when Sync is off");
+        addKnob (l.depth, id::lfo (i, "depth"), "Depth", "Overall amount of this LFO");
+        addKnob (l.glide, id::lfo (i, "glide"), "Glide", "Turns jumps into curves. Sine and Complex have no jumps to smooth");
+        addKnob (l.phase, id::lfo (i, "phase"), "Phase", "Start position in the cycle");
+    }
+    addToggle (lfo2Link, id::lfo2Link, "Link to 1", "LFO 2 follows the timing of LFO 1 and keeps its own shape, phase and depth");
+
+    for (int i = 0; i < fa::dsp::kNumModSlots; ++i)
+    {
+        auto& r = rows[i];
+        const String n = "Slot " + String (i + 1) + " ";
+        addChoice (r.source, id::mod (i, "source"), n + "source", "Modulation source");
+        addChoice (r.dest, id::mod (i, "dest"), n + "destination", "What this slot moves");
+        addChoice (r.scale, id::mod (i, "scale"), n + "scale", "Optional: a second source that fades this slot in and out");
+        for (auto* c : { &r.source, &r.dest, &r.scale }) c->label.setVisible (false);
+        r.amount.setTitle (n + "amount");
+        r.amount.setTooltip ("Amount and direction. Double-click for zero");
+        r.amount.setColour (Slider::textBoxTextColourId, col::text);
+        content.addAndMakeVisible (r.amount);
+        r.attachment = std::make_unique<State::SliderAttachment> (proc.state, id::mod (i, "amount"), r.amount);
+        r.amount.setDoubleClickReturnValue (true, 0.0);
+    }
+
+    slopeNote.setFont (FontOptions (13.0f));
     slopeNote.setColour (Label::textColourId, col::quiet);
     content.addAndMakeVisible (slopeNote);
-    content.addAndMakeVisible (bypass);
-    bypassAttachment = std::make_unique<State::ButtonAttachment> (proc.state, id::bypass, bypass);
+    addToggle (bypass, id::bypass, "Bypass", "Pass the input through unchanged");
 
     sendLookAndFeelChange();   // kontrole su nastale prije nego sto su dobile izgled
 
     setResizable (true, true);
-    setResizeLimits (700, 420, 2000, 1200);
+    setResizeLimits (862, 585, 2300, 1560);
     getConstrainer()->setFixedAspectRatio ((double) kW / kH);
     setSize (kW, kH);
     timerCallback();
@@ -44,22 +85,22 @@ FilterArchitectEditor::FilterArchitectEditor (FilterArchitectProcessor& p) : Aud
 
 FilterArchitectEditor::~FilterArchitectEditor() { setLookAndFeel (nullptr); }
 
-void FilterArchitectEditor::addKnob (Knob& k, const char* pid, const String& name, const String& tip)
+void FilterArchitectEditor::addKnob (Knob& k, const String& pid, const String& name, const String& tip)
 {
-    k.slider.setTextBoxStyle (Slider::TextBoxBelow, false, 100, 20);
+    k.slider.setTextBoxStyle (Slider::TextBoxBelow, false, 84, 20);
     k.slider.setTooltip (tip);
     k.slider.setTitle (name);
     k.label.setText (name, dontSendNotification);
     k.label.setJustificationType (Justification::centred);
-    k.label.setFont (FontOptions (15.0f));
+    k.label.setFont (FontOptions (14.0f));
     content.addAndMakeVisible (k.slider);
     content.addAndMakeVisible (k.label);
     k.attachment = std::make_unique<State::SliderAttachment> (proc.state, pid, k.slider);
-    if (auto* par = proc.state.getParameter (pid))
-        k.slider.setDoubleClickReturnValue (true, par->convertFrom0to1 (par->getDefaultValue()));
+    k.param = proc.state.getParameter (pid);
+    k.slider.setDoubleClickReturnValue (true, k.param->convertFrom0to1 (k.param->getDefaultValue()));
 }
 
-void FilterArchitectEditor::addChoice (Choice& c, const char* pid, const String& name, const String& tip)
+void FilterArchitectEditor::addChoice (Choice& c, const String& pid, const String& name, const String& tip)
 {
     if (auto* par = dynamic_cast<AudioParameterChoice*> (proc.state.getParameter (pid))) c.box.addItemList (par->choices, 1);
     c.box.setTooltip (tip);
@@ -72,11 +113,76 @@ void FilterArchitectEditor::addChoice (Choice& c, const char* pid, const String&
     c.attachment = std::make_unique<State::ComboBoxAttachment> (proc.state, pid, c.box);
 }
 
+void FilterArchitectEditor::addToggle (Toggle& t, const String& pid, const String& name, const String& tip)
+{
+    t.button.setButtonText (name);
+    t.button.setTooltip (tip);
+    content.addAndMakeVisible (t.button);
+    t.attachment = std::make_unique<State::ButtonAttachment> (proc.state, pid, t.button);
+}
+
+// Pokazuje na dugmetu gdje se parametar trenutno nalazi pod modulacijom.
+void FilterArchitectEditor::showModulation (Knob& k, ModDest d, const fa::dsp::EngineParams& p)
+{
+    bool routed = false;
+    for (const auto& s : p.mod.slots)
+        routed = routed || (s.dest == d && s.source != fa::dsp::ModSource::None && std::abs (s.amount) > 0.0);
+
+    auto& props = k.slider.getProperties();
+    if (! routed)
+    {
+        if (props.contains ("mod")) { props.remove ("mod"); k.slider.repaint(); }
+        return;
+    }
+    const float m = proc.telemetry().dest[(int) d].load (std::memory_order_relaxed);
+    const float base = k.param->convertFrom0to1 (k.param->getValue());
+    const bool octaves = d == ModDest::Cutoff || d == ModDest::Lfo1Rate || d == ModDest::Lfo2Rate;
+    const auto range = k.param->getNormalisableRange();
+    const float v = jlimit (range.start, range.end, octaves ? base * std::exp2 (m) : base + m);
+    const float n = k.param->convertTo0to1 (v);
+    if (! props.contains ("mod") || std::abs ((float) props["mod"] - n) > 0.002f) { props.set ("mod", n); k.slider.repaint(); }
+}
+
 void FilterArchitectEditor::timerCallback()
 {
     const auto p = proc.reader.read();
+    const auto& t = proc.telemetry();
+
+    for (int i = 0; i < 2; ++i)
+    {
+        auto& l = lfos[i];
+        l.display.update (p.mod.lfo[i], t.lfoPhase[i].load (std::memory_order_relaxed), t.lfo[i].load (std::memory_order_relaxed));
+        const bool linked = i == 1 && p.mod.lfo2Linked, sync = p.mod.lfo[i].sync;
+        l.rate.slider.setEnabled (! linked && ! sync); l.rate.slider.setAlpha (linked || sync ? 0.4f : 1.0f);
+        l.division.box.setEnabled (! linked && sync);  l.division.box.setAlpha (linked || ! sync ? 0.4f : 1.0f);
+        l.sync.button.setEnabled (! linked);           l.sync.button.setAlpha (linked ? 0.4f : 1.0f);
+    }
+    showModulation (cutoff, ModDest::Cutoff, p);       showModulation (resonance, ModDest::Resonance, p);
+    showModulation (drive, ModDest::Drive, p);         showModulation (response, ModDest::Response, p);
+    showModulation (blend, ModDest::Morph, p);         showModulation (offsetB, ModDest::OffsetB, p);
+    showModulation (responseB, ModDest::ResponseB, p); showModulation (mix, ModDest::Mix, p);
+    showModulation (output, ModDest::Output, p);
+    showModulation (lfos[0].rate, ModDest::Lfo1Rate, p);   showModulation (lfos[1].rate, ModDest::Lfo2Rate, p);
+    showModulation (lfos[0].depth, ModDest::Lfo1Depth, p); showModulation (lfos[1].depth, ModDest::Lfo2Depth, p);
+    display.setLiveCutoff (cutoff.slider.getProperties().contains ("mod")
+                               ? cutoff.param->convertFrom0to1 ((float) cutoff.slider.getProperties()["mod"]) : 0.0f);
+
+    for (int i = 0; i < fa::dsp::kNumModSlots; ++i)
+    {
+        const auto& s = p.mod.slots[(size_t) i];
+        const bool on = s.source != fa::dsp::ModSource::None && s.dest != ModDest::None;
+        const float v = on && std::abs (s.amount) > 0.0 ? 0.25f + 0.75f * std::abs (t.lfo[(int) s.source - 1].load (std::memory_order_relaxed)) : 0.0f;
+        if (std::abs (v - rows[i].activity) > 0.02f)
+        {
+            rows[i].activity = v;
+            const float k = (float) getWidth() / kW;
+            repaint (Rectangle<float> (717 * k, (float) (kRowY + i * kRowH) * k, 26 * k, 28 * k).toNearestInt());
+        }
+    }
+
     const double sr = proc.getSampleRate() > 0 ? proc.getSampleRate() : 48000.0;
-    const auto key = [] (const fa::dsp::EngineParams& e) { return std::tuple (e.modelA, e.modelB, e.blend, e.cutoffHz, e.resonance, e.response, e.slope, e.mix, e.oversamplingStages); };
+    const auto key = [] (const fa::dsp::EngineParams& e)
+    { return std::tuple (e.modelA, e.modelB, e.blend, e.cutoffHz, e.resonance, e.response, e.slope, e.mix, e.oversamplingStages, e.routing, e.offsetB, e.responseB); };
     if (juce::exactlyEqual (shownRate, sr) && key (p) == key (shown)) return;
     shown = p; shownRate = sr;
     display.update (p, sr);
@@ -84,47 +190,85 @@ void FilterArchitectEditor::timerCallback()
     static const char* names[] { "12", "18", "24", "36" };
     const auto eff = fa::dsp::effectiveSlope (p.modelA, p.slope);
     const bool hp6 = p.modelA == fa::dsp::FilterModel::KorgMs20 && p.response > 1.5 && p.response < 2.5;
-    slopeNote.setText ("Active slope: " + String (hp6 ? "6" : names[(int) eff]) + " dB/oct", dontSendNotification);
+    slopeNote.setText ("Active in A: " + String (hp6 ? "6" : names[(int) eff]) + " dB/oct", dontSendNotification);
 }
 
 void FilterArchitectEditor::paint (Graphics& g)
 {
     g.fillAll (col::background);
     g.addTransform (AffineTransform::scale ((float) getWidth() / kW));
-    const auto panel = [&g] (int x, int y, int w, int h)
+    for (const auto& b : { kSetup, kFilter, kLfo[0], kLfo[1], kMatrix })
     {
-        const auto r = Rectangle<int> (x, y, w, h).toFloat();
+        const auto r = b.toFloat();
         g.setColour (col::panel); g.fillRoundedRectangle (r, 5.0f);
         g.setColour (col::edge);  g.drawRoundedRectangle (r.reduced (0.5f), 5.0f, 1.0f);
-    };
-    panel (20, 64, 250, 516); panel (286, 64, 694, 250); panel (286, 330, 694, 250);
+    }
     g.setColour (col::text);
     g.setFont (FontOptions (24.0f, Font::bold));
-    g.drawText ("Filter Architect", 22, 16, 400, 34, Justification::centredLeft);
+    g.drawText ("Filter Architect", 22, 14, 400, 34, Justification::centredLeft);
+    g.setFont (FontOptions (16.0f, Font::bold));
+    g.drawText ("LFO 1", kLfo[0].getX() + 14, 452, 80, 22, Justification::centredLeft);
+    g.drawText ("LFO 2", kLfo[1].getX() + 14, 452, 80, 22, Justification::centredLeft);
+    g.drawText ("Modulation", kMatrix.getX() + 14, 452, 120, 22, Justification::centredLeft);
+
+    g.setFont (FontOptions (13.0f));
+    g.setColour (col::quiet);
+    g.drawText ("Source", 612, 478, 90, 18, Justification::centredLeft);
+    g.drawText ("Destination", 750, 478, 100, 18, Justification::centredLeft);
+    g.drawText ("Amount", 892, 478, 100, 18, Justification::centredLeft);
+    g.drawText ("Scale by", 1024, 478, 90, 18, Justification::centredLeft);
+
+    for (int i = 0; i < fa::dsp::kNumModSlots; ++i)
+    {
+        const float y = (float) (kRowY + i * kRowH) + 13.0f, a = rows[i].activity;
+        g.setColour (a > 0.0f ? col::lamp.withAlpha (jlimit (0.25f, 1.0f, a)) : col::edge);
+        g.drawArrow ({ 719.0f, y, 741.0f, y }, a > 0.0f ? 2.5f : 1.25f, 8.0f, 7.0f);
+    }
 }
 
 void FilterArchitectEditor::resized()
 {
     content.setTransform (AffineTransform::scale ((float) getWidth() / kW));
     content.setBounds (0, 0, kW, kH);
-    bypass.setBounds (884, 20, 96, 26);
+    bypass.button.setBounds (1040, 18, 96, 26);
 
-    const auto choice = [] (Choice& c, int y) { c.label.setBounds (36, y, 218, 20); c.box.setBounds (40, y + 22, 210, 30); };
-    choice (modelA, 78); choice (modelB, 142); choice (slope, 206);
-    slopeNote.setBounds (36, 260, 218, 20);
-    choice (quality, 286);
+    const auto choice = [] (Choice& c, int x, int y, int w) { c.label.setBounds (x - 4, y, w, 18); c.box.setBounds (x, y + 19, w, 28); };
+    choice (modelA, 34, 70, 198); choice (modelB, 34, 128, 198); choice (routing, 34, 186, 198); choice (slope, 34, 244, 198);
+    slopeNote.setBounds (30, 293, 198, 18);
+    choice (quality, 34, 318, 198);
+
     const auto knob = [] (Knob& k, int cx, int cy, int d)   // cx, cy = centar dugmeta
     {
-        const int w = jmax (96, d);
-        k.label.setBounds (cx - 50, cy - d / 2 - 24, 100, 20);
-        k.slider.setBounds (cx - w / 2, cy - d / 2, w, d + 22);
+        const int w = jmax (84, d);
+        k.label.setBounds (cx - 45, cy - d / 2 - 21, 90, 18);
+        k.slider.setBounds (cx - w / 2, cy - d / 2, w, d + 20);
     };
-    knob (input, 90, 500, 84); knob (output, 200, 500, 84);
-    display.setBounds (298, 76, 670, 226);
-    knob (cutoff, 376, 452, 160);
-    knob (resonance, 516, 452, 106);
-    knob (drive, 628, 452, 106);
-    knob (response, 734, 452, 84);
-    knob (blend, 832, 452, 84);
-    knob (mix, 928, 452, 84);
+    display.setBounds (270, 72, 848, 186);
+    knob (cutoff, 324, 344, 108);
+    knob (resonance, 424, 344, 82); knob (drive, 510, 344, 82); knob (response, 594, 344, 72);
+    knob (blend, 690, 344, 72); knob (offsetB, 774, 344, 72); knob (responseB, 858, 344, 72);
+    knob (input, 942, 344, 58); knob (output, 1014, 344, 58); knob (mix, 1086, 344, 58);
+
+    for (int i = 0; i < 2; ++i)
+    {
+        auto& l = lfos[i];
+        const int x = kLfo[i].getX() + 14;
+        l.sync.button.setBounds (x + 60, 452, 62, 22);
+        l.unipolar.button.setBounds (x + 126, 452, 82, 22);
+        l.display.setBounds (x, 480, 248, 84);
+        choice (l.shape, x, 570, 136); choice (l.division, x + 146, 570, 102);
+        int cx = x + 31;
+        for (auto* k : { &l.rate, &l.depth, &l.glide, &l.phase }) { knob (*k, cx, 684, 52); cx += 62; }
+    }
+    lfo2Link.button.setBounds (kLfo[1].getX() + 14, 732, 100, 22);
+
+    for (int i = 0; i < fa::dsp::kNumModSlots; ++i)
+    {
+        auto& r = rows[i];
+        const int y = kRowY + i * kRowH;
+        r.source.box.setBounds (610, y, 104, 26);
+        r.dest.box.setBounds (748, y, 134, 26);
+        r.amount.setBounds (890, y, 124, 26);
+        r.scale.box.setBounds (1022, y, 96, 26);
+    }
 }

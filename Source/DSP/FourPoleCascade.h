@@ -53,7 +53,7 @@ public:
         g = std::tan (kPi * std::min (fc, 0.45 * sampleRate) / sampleRate);
         k = voicing.maxFeedback * p.resonance;
         inGain  = voicing.inputScale * p.drive * (1.0 + voicing.bassCompensation * k);
-        outGain = 1.0 / (voicing.inputScale * std::pow (p.drive, 0.65));
+        outGain = driveComp (p.levelDrive()) / voicing.inputScale;
         w = p.response;
         slope = effectiveSlope (FilterModel::MoogLadder, p.slope);
     }
@@ -151,6 +151,7 @@ private:
 
     CascadeVoicing voicing { true, 0.6, 4.25, 0, 0, 0 };
     ResponseWeights w;
+    DriveCompensation driveComp;
     Slope slope = Slope::dB24;
     double g = 0.1, k = 0.0, inGain = 1.0, outGain = 1.0;
     double s[4] {}, v[4] {};

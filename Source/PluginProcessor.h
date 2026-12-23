@@ -30,14 +30,18 @@ public:
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
+    const fa::dsp::EngineTelemetry& telemetry() const noexcept { return engine.telemetry(); }
+
     juce::AudioProcessorValueTreeState state;
     fa::params::Reader reader;
 
 private:
     void parameterChanged (const juce::String&, float) override;
     void updateLatency();
+    void readTransport() noexcept;
 
     fa::dsp::FilterEngine engine;
-    static constexpr int kStateVersion = 1;
+    fa::dsp::Transport transport;
+    static constexpr int kStateVersion = 2;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FilterArchitectProcessor)
 };

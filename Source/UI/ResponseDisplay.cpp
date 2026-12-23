@@ -17,15 +17,19 @@ void ResponseDisplay::update (const fa::dsp::EngineParams& p, double sampleRate)
     f.resonance = jmin (p.resonance, 0.9);    // iznad toga filter oscilira i nema stacionaran odziv
     f.response = fa::dsp::ResponseWeights::fromPosition (p.response);
     f.slope = p.slope;
-    a.setParams (f, sr); b.setParams (f, sr);
+    a.setParams (f, sr);
+    f.cutoffHz = jlimit (10.0, 22000.0, p.cutoffHz * std::exp2 (p.offsetB / 12.0));
+    f.response = fa::dsp::ResponseWeights::fromPosition (p.responseB);
+    b.setParams (f, sr);
+    const bool serial = p.routing == fa::dsp::FilterRouting::Serial;
 
     constexpr double amp = 0.05;
     std::fill (data.begin(), data.end(), 0.0f);
     for (int i = 0; i < kSize; ++i)
     {
         const double x = i == 0 ? amp : 0.0;
-        double y = p.blend < 1.0 ? (1.0 - p.blend) * a.process (x) : 0.0;
-        if (p.blend > 0.0) y += p.blend * b.process (x);
+        double y = a.process (x);
+        if (p.blend > 0.0) y += p.blend * (b.process (serial ? y : x) - y);
         y = x + p.mix * (y - x);
         const double fade = i < kSize / 2 ? 1.0 : 0.5 + 0.5 * std::cos (fa::dsp::kPi * (i - kSize / 2) / (kSize / 2));
         data[(size_t) i] = (float) (y * fade / amp);
@@ -40,6 +44,12 @@ void ResponseDisplay::update (const fa::dsp::EngineParams& p, double sampleRate)
     }
     cutoff = (float) p.cutoffHz;
     repaint();
+}
+
+void ResponseDisplay::setLiveCutoff (float hz)
+{
+    if (std::abs (hz - live) < 0.002f * jmax (1.0f, live)) return;
+    live = hz; repaint();
 }
 
 void ResponseDisplay::paint (Graphics& g)
@@ -68,6 +78,11 @@ void ResponseDisplay::paint (Graphics& g)
     {
         const float x = r.getX() + r.getWidth() * (float) i / (float) (curve.size() - 1), y = Y (curve[i]);
         if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
+    }
+    if (live > 0.0f)
+    {
+        g.setColour (colours::text.withAlpha (0.5f));
+        g.drawVerticalLine (roundToInt (X (live)), r.getY(), r.getBottom());
     }
     g.setColour (colours::terracotta);
     g.drawVerticalLine (roundToInt (X (cutoff)), r.getY(), r.getBottom());

@@ -22,7 +22,7 @@ public:
         if (numStages == 2) R[0] = 1.848;
         w = p.response;
         inGain  = kScale * p.drive;
-        outGain = 1.0 / (kScale * std::pow (p.drive, 0.65));
+        outGain = driveComp (p.levelDrive()) / kScale;
     }
 
     double process (double in) noexcept
@@ -61,6 +61,7 @@ private:
 
     State stages[2];
     ResponseWeights w;
+    DriveCompensation driveComp;
     double g = 0.1, R[2] { 1.414, 1.414 }, inGain = 1.0, outGain = 1.0;
     int numStages = 1;
     bool converged = true;

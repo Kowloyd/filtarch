@@ -1,6 +1,6 @@
 # Filter Architect
 
-Višemodelni filter za muzičku produkciju, C++20 i JUCE 8. Verzija 0.3.0: osnova plugina i jezgro filtera.
+Višemodelni filter za muzičku produkciju, C++20 i JUCE 8. Verzija 0.4.0: osam modela filtera, dva filtera paralelno ili serijski, dva LFO-a i modulaciona matrica.
 
 ![Interfejs](Docs/interface.png)
 
